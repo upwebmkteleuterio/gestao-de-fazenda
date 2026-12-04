@@ -1,0 +1,1 @@
+create table if not exists public.insumo_categorias (id text primary key, nome text not null, created_at timestamp with time zone not null default now())

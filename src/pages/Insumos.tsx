@@ -11,10 +11,11 @@ import {
   Layers, 
   CheckCircle2, 
   TrendingDown, 
-  Calendar, 
+  Calendar,
   FileText,
   ChevronRight,
-  ShieldAlert
+  ShieldAlert,
+  Tags
 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
@@ -34,6 +35,8 @@ import { InsumosSlidePanel } from './Insumos/components/InsumosSlidePanel';
 import { InsumosModals } from './Insumos/components/InsumosModals';
 import { Insumo, MovimentacaoInsumo } from '../types/database';
 import { validateInsumoFields, validateMovimentacaoFields } from '../services/domainValidation';
+import { useInsumoCategorias } from '../hooks/useInsumoCategorias';
+import { CATEGORIAS_INSUMO_PADRAO } from '../constants/insumoCategorias';
 
 type InsumoRow = Insumo & {
   syncStatus?: SyncStatus;
@@ -43,6 +46,64 @@ type InsumoRow = Insumo & {
 
 export const InsumosPage: React.FC = () => {
   const { showToast } = useUIStore();
+
+  // CATEGORIAS DE INSUMOS (padrão + extras cadastradas pela fazenda)
+  const {
+    categoriasExtras,
+    isOffline: isCategoriasOffline,
+    createCategoria,
+    removeCategoria,
+    isSaving: isSavingCategoria,
+  } = useInsumoCategorias();
+  const categoriasOpcoes = [
+    ...CATEGORIAS_INSUMO_PADRAO.map((categoria) => ({ label: categoria.label, value: categoria.value })),
+    ...categoriasExtras.map((categoria) => ({ label: categoria.nome, value: categoria.nome })),
+  ];
+  const [categoriasModalOpen, setCategoriasModalOpen] = useState(false);
+  const [novaCategoria, setNovaCategoria] = useState('');
+
+  const handleAddCategoria = async () => {
+    if (isCategoriasOffline) {
+      showToast('Offline: não é possível cadastrar categorias agora.', 'error');
+      return;
+    }
+    const nome = novaCategoria.trim();
+    if (!nome) {
+      showToast('Informe o nome da nova categoria.', 'error');
+      return;
+    }
+    if (nome.length > 60) {
+      showToast('O nome da categoria deve ter no máximo 60 caracteres.', 'error');
+      return;
+    }
+    const jaExiste = categoriasOpcoes.some(
+      (categoria) => categoria.value.toLocaleLowerCase('pt-BR') === nome.toLocaleLowerCase('pt-BR'),
+    );
+    if (jaExiste) {
+      showToast('Essa categoria já está cadastrada.', 'error');
+      return;
+    }
+    try {
+      await createCategoria(nome);
+      setNovaCategoria('');
+      showToast(`Categoria "${nome}" adicionada!`, 'success');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Erro ao adicionar categoria.', 'error');
+    }
+  };
+
+  const handleRemoveCategoria = async (id: string, nome: string) => {
+    if (isCategoriasOffline) {
+      showToast('Offline: não é possível remover categorias agora.', 'error');
+      return;
+    }
+    try {
+      await removeCategoria(id);
+      showToast(`Categoria "${nome}" removida.`, 'info');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Erro ao remover categoria.', 'error');
+    }
+  };
 
   // 1. ITENS DE BUSCA E FILTROS (TELA 6)
   const [search, setSearch] = useState('');
@@ -95,7 +156,7 @@ export const InsumosPage: React.FC = () => {
   // FORMULARIO TELA 6.1 - CADASTRO DE INSUMO
   const [formCadastro, setFormCadastro] = useState<{
     nome_produto: string;
-    categoria: 'medicamento' | 'suplemento' | 'racao' | 'defensivo' | 'outros';
+    categoria: string;
     unidade_medida: Insumo['unidade_medida'];
     quantidade_inicial: number;
     estoque_minimo: number;
@@ -378,6 +439,15 @@ export const InsumosPage: React.FC = () => {
         <div className="flex items-center gap-3 shrink-0">
           <Button
             variant="secondary"
+            icon={Tags}
+            onClick={() => setCategoriasModalOpen(true)}
+            title="Gerenciar as categorias de insumos"
+          >
+            Categorias
+          </Button>
+
+          <Button
+            variant="secondary"
             icon={TrendingDown}
             onClick={() => handleOpenBaixa()}
             disabled={isMovimentacaoDisabledOffline}
@@ -445,11 +515,7 @@ export const InsumosPage: React.FC = () => {
               onChange={(e) => { setCategoriaFilter(e.target.value); setPage(1); }}
               options={[
                 { label: 'Todas as Categorias', value: 'all' },
-                { label: 'Medicamento', value: 'medicamento' },
-                { label: 'Suplemento / Sal', value: 'suplemento' },
-                { label: 'Ração', value: 'racao' },
-                { label: 'Defensivo / Herbicida', value: 'defensivo' },
-                { label: 'Outros', value: 'outros' },
+                ...categoriasOpcoes,
               ]}
             />
           </div>
@@ -686,6 +752,7 @@ export const InsumosPage: React.FC = () => {
         isMovimentacaoDisabledOffline={isMovimentacaoDisabledOffline}
         isMutating={isSaving || isDeleting || isMutating}
         isSaving={isSaving || isCatalogSaving || isMovementPending}
+        categorias={categoriasOpcoes}
       />
       <InsumosModals
         modalOpen={modalOpen}
@@ -694,6 +761,92 @@ export const InsumosPage: React.FC = () => {
         handleDelete={handleDelete}
         isMutating={isDeleting || isCatalogDeleting || isMutating}
       />
+
+      {/* GERENCIAMENTO DE CATEGORIAS DE INSUMOS */}
+      <Modal
+        isOpen={categoriasModalOpen}
+        onClose={() => setCategoriasModalOpen(false)}
+        title="Categorias de Insumos"
+        actions={
+          <Button variant="secondary" onClick={() => setCategoriasModalOpen(false)}>
+            Fechar
+          </Button>
+        }
+      >
+        <div data-testid="categorias-insumos-conteudo" className="space-y-4">
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            As categorias padrão do sistema ficam sempre disponíveis. Cadastre novas categorias
+            para classificar melhor os produtos do seu estoque.
+          </p>
+
+          <div className="flex items-end gap-2">
+            <div className="flex-1">
+              <Input
+                id="input-nova-categoria-insumo"
+                noMargin
+                label="Nova categoria"
+                value={novaCategoria}
+                onChange={(event) => setNovaCategoria(event.target.value)}
+                placeholder="Ex: Sementes, Combustível, Adubo..."
+                maxLength={60}
+                disabled={isCategoriasOffline}
+              />
+            </div>
+            <Button
+              variant="primary"
+              icon={Plus}
+              onClick={handleAddCategoria}
+              loading={isSavingCategoria}
+              disabled={!novaCategoria.trim() || isCategoriasOffline}
+            >
+              Adicionar
+            </Button>
+          </div>
+
+          <div className="space-y-2">
+            {CATEGORIAS_INSUMO_PADRAO.map((categoria) => (
+              <div
+                key={categoria.value}
+                className="flex items-center justify-between rounded-lg border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 px-3 py-2"
+              >
+                <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                  {categoria.label}
+                </span>
+                <span className="text-[10px] font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                  Padrão
+                </span>
+              </div>
+            ))}
+
+            {categoriasExtras.map((categoria) => (
+              <div
+                key={categoria.id}
+                className="flex items-center justify-between rounded-lg border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/60 dark:bg-emerald-950/30 px-3 py-2"
+              >
+                <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                  {categoria.nome}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveCategoria(categoria.id, categoria.nome)}
+                  disabled={isSavingCategoria || isCategoriasOffline}
+                  aria-label={`Remover categoria ${categoria.nome}`}
+                  title={`Remover categoria ${categoria.nome}`}
+                  className="text-red-600 hover:text-red-700 dark:text-red-400 disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {isCategoriasOffline && (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              Você está offline. Cadastrar ou remover categorias fica disponível quando a conexão voltar.
+            </p>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 };

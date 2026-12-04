@@ -17,7 +17,7 @@ import { isSameSearchText } from '@/utils/searchText';
 export const ReprodutivoSlidePanel = ({
   slideOpen, setSlideOpen, slideMode, setSlideMode, selectedEvento,
   formData, setFormData, isSaving, handleSave, activeTab, setActiveTab,
-  selectedCowIds, toggleCowSelection, toggleAllCows, clearCowSelection, animais, matrizes, matrizesDisponiveis, touros,
+  selectedCowIds, setSelectedCowIds, toggleCowSelection, toggleAllCows, clearCowSelection, animais, matrizes, matrizesDisponiveis, touros,
   lotes, selectedLoteId, setSelectedLoteId,
   isFormValid, calcularPrevisaoParto, setModalOpen, setEventoToDelete, mutationsDisabled = false
 }: any) => {
@@ -29,6 +29,9 @@ export const ReprodutivoSlidePanel = ({
   const [modoManualEcc, setModoManualEcc] = React.useState(false);
   const [modoManualTipoEmbriao, setModoManualTipoEmbriao] = React.useState(false);
   const [modoManualReceptora, setModoManualReceptora] = React.useState(false);
+  const [modoManualMontaMatriz, setModoManualMontaMatriz] = React.useState(false);
+  const [montaBrincoManual, setMontaBrincoManual] = React.useState('');
+  const [montaListaBaseIds, setMontaListaBaseIds] = React.useState<string[] | null>(null);
 
   const padroesSemen = ['Convencional', 'Sexado de Fêmea', 'Sexado de Macho'];
   const padroesEmbriao = ['Vitrificado FIV', 'Fresco FIV', 'Congelado Sexado'];
@@ -57,6 +60,9 @@ export const ReprodutivoSlidePanel = ({
     if (slideMode === 'create') {
       setModoManualIatf(false);
       setModoManualDg(false);
+      setModoManualMontaMatriz(false);
+      setMontaBrincoManual('');
+      setMontaListaBaseIds(null);
     }
   }, [slideMode]);
 
@@ -953,51 +959,121 @@ export const ReprodutivoSlidePanel = ({
                 )}
               </div>
 
-              {/* Checkbox List com as Vacas Selecionadas */}
+              {/* Seleção de matrizes por lista ou identificação individual pelo brinco */}
               {slideMode === 'create' && (
-              <div>
-                <div className="flex justify-between items-center mb-2">
-                  <label className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                    Vacas / Matrizes Selecionadas ({selectedCowIds.length} de {matrizesDisponiveis.length}) *
-                  </label>
-                  <Button variant="ghost" onClick={toggleAllCows} className="text-xs text-emerald-600 dark:text-emerald-400">
-                    {selectedCowIds.length === matrizesDisponiveis.length ? 'Desmarcar Todas' : 'Selecionar Todas'}
-                  </Button>
-                </div>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <label className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                      {modoManualMontaMatriz ? 'Brinco da Matriz *' : `Vacas / Matrizes Selecionadas (${selectedCowIds.length} de ${matrizesDisponiveis.length}) *`}
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        if (!modoManualMontaMatriz) {
+                          setMontaListaBaseIds((prev) => prev ?? [...selectedCowIds]);
+                          setModoManualMontaMatriz(true);
+                        } else {
+                          setModoManualMontaMatriz(false);
+                        }
+                      }}
+                      className="text-xs text-emerald-600 dark:text-emerald-400"
+                    >
+                      {modoManualMontaMatriz ? 'Ver Lista' : 'Digitar Manualmente'}
+                    </Button>
+                  </div>
 
-                <div className="max-h-52 overflow-y-auto border border-gray-200 dark:border-gray-800 rounded-xl p-2 space-y-1 bg-white dark:bg-gray-900">
-                  {matrizesDisponiveis.length === 0 ? (
-                    <p className="text-xs text-gray-400 p-3 text-center">Nenhuma fêmea cadastrada neste lote.</p>
+                  {modoManualMontaMatriz ? (
+                    <div className="space-y-1.5">
+                      <MatrizSearchInput
+                        id="monta_matriz"
+                        value={montaBrincoManual}
+                        onChange={(val) => {
+                          const found = matrizes.find((matriz: Animal) => isSameSearchText(matriz.brinco, val));
+                          const baseIds = montaListaBaseIds ?? selectedCowIds;
+                          if (montaListaBaseIds === null) setMontaListaBaseIds([...baseIds]);
+                          setMontaBrincoManual(val);
+                          setSelectedCowIds(Array.from(new Set([...baseIds, ...(found ? [found.id] : [])])));
+                        }}
+                        matrizes={matrizes}
+                        placeholder="Digite o brinco da matriz cadastrada (Ex: 1042)"
+                        optionSuffix={(matriz) => `- ${matriz.raca || 'Nelore'} (${matriz.status_reprodutivo || 'Solteira'})`}
+                        required
+                        testId="monta-matriz-sugestoes"
+                        panelOpen={slideOpen}
+                      />
+                      <div className="text-[11px] px-1 pt-0.5">
+                        {montaBrincoManual && matrizes.some((matriz: Animal) => isSameSearchText(matriz.brinco, montaBrincoManual)) ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            ✓ Matriz identificada no rebanho ({matrizes.find((matriz: Animal) => isSameSearchText(matriz.brinco, montaBrincoManual))?.raca || 'Nelore'})
+                          </span>
+                        ) : montaBrincoManual ? (
+                          <span className="text-amber-600 dark:text-amber-400 font-medium">
+                            Brinco não encontrado no rebanho. Confira o número ou cadastre a matriz antes de salvar.
+                          </span>
+                        ) : (
+                          <span className="text-gray-500 dark:text-gray-400">Digite o brinco da matriz cadastrada.</span>
+                        )}
+                      </div>
+                    </div>
                   ) : (
-                    matrizesDisponiveis.map((cow) => {
-                      const isSelected = selectedCowIds.includes(cow.id);
-                      return (
-                        <div
-                          key={cow.id}
-                          onClick={() => toggleCowSelection(cow.id)}
-                          className={`flex items-center justify-between p-2.5 rounded-lg cursor-pointer transition-all text-xs font-medium ${
-                            isSelected
-                              ? 'bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                              : 'bg-gray-50/50 dark:bg-gray-800/40 border border-transparent hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
-                          }`}
+                    <>
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => {
+                            const selectingAll = selectedCowIds.length !== matrizesDisponiveis.length;
+                            toggleAllCows();
+                            setMontaListaBaseIds((prev) => prev === null
+                              ? null
+                              : selectingAll ? matrizesDisponiveis.map((matriz: Animal) => matriz.id) : []);
+                          }}
+                          className="text-xs text-emerald-600 dark:text-emerald-400"
                         >
-                          <div className="flex items-center space-x-2">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onChange={() => {}}
-                              className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-                            />
-                            <span className="font-bold">Brinco #{cow.brinco}</span>
-                            <span className="text-gray-400">&bull; {cow.raca || 'Nelore'}</span>
-                          </div>
-                          <Badge variant="neutral">{cow.status_reprodutivo || 'Solteira'}</Badge>
-                        </div>
-                      );
-                    })
+                          {selectedCowIds.length === matrizesDisponiveis.length ? 'Desmarcar Todas' : 'Selecionar Todas'}
+                        </Button>
+                      </div>
+                      <div className="max-h-52 overflow-y-auto border border-gray-200 dark:border-gray-800 rounded-xl p-2 space-y-1 bg-white dark:bg-gray-900">
+                        {matrizesDisponiveis.length === 0 ? (
+                          <p className="text-xs text-gray-400 p-3 text-center">Nenhuma fêmea cadastrada neste lote.</p>
+                        ) : (
+                          matrizesDisponiveis.map((cow: Animal) => {
+                            const isSelected = selectedCowIds.includes(cow.id);
+                            return (
+                              <div
+                                key={cow.id}
+                                onClick={() => {
+                                  toggleCowSelection(cow.id);
+                                  setMontaListaBaseIds((prev) => prev === null
+                                    ? null
+                                    : isSelected ? prev.filter((id) => id !== cow.id) : [...prev, cow.id]);
+                                }}
+                                className={`flex items-center justify-between p-2.5 rounded-lg cursor-pointer transition-all text-xs font-medium ${
+                                  isSelected
+                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                                    : 'bg-gray-50/50 dark:bg-gray-800/40 border border-transparent hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
+                                }`}
+                              >
+                                <div className="flex items-center space-x-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => {}}
+                                    className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                                  />
+                                  <span className="font-bold">Brinco #{cow.brinco}</span>
+                                  <span className="text-gray-400">&bull; {cow.raca || 'Nelore'}</span>
+                                </div>
+                                <Badge variant="neutral">{cow.status_reprodutivo || 'Solteira'}</Badge>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </>
                   )}
                 </div>
-              </div>
               )}
 
               <div>

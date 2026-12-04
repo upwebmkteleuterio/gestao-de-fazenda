@@ -12,6 +12,7 @@ import { useZootecnico } from '@/hooks/useZootecnico';
 import { ModalImpressaoZootecnicos } from './Indicadores/components/ModalImpressaoZootecnicos';
 import { exportarZootecnicosXLSX, ZootecnicoKpis, formatarNumero } from './Indicadores/utils/zootecnicoReportUtils';
 import { RelatorioInseminacoes } from './Indicadores/components/RelatorioInseminacoes';
+import { RelatorioPesagens } from './Indicadores/components/RelatorioPesagens';
 import { Animal, Pesagem } from '@/types/database';
 import { useConnectivityStore } from '@/store/useConnectivityStore';
 
@@ -86,6 +87,10 @@ export const IndicadoresPage: React.FC = () => {
     return <div className="space-y-6 animate-fade-in pb-12"><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5"><div><h1 className="text-2xl font-bold text-gray-900 dark:text-white">Relatórios & Indicadores Agropecuários</h1><p className="text-sm text-gray-500 mt-1">Métricas de desempenho zootécnico e relatórios reprodutivos.</p></div><TabButtons currentTab={currentTab} setSearchParams={setSearchParams} /></div><RelatorioInseminacoes /></div>;
   }
 
+  if (currentTab === 'pesagens') {
+    return <div className="space-y-6 animate-fade-in pb-12"><div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-800 pb-5"><div><h1 className="text-2xl font-bold text-gray-900 dark:text-white">Relatórios & Indicadores Agropecuários</h1><p className="text-sm text-gray-500 mt-1">Relatório de pesagens por animal ou por lote criado.</p></div><TabButtons currentTab={currentTab} setSearchParams={setSearchParams} /></div><RelatorioPesagens /></div>;
+  }
+
   if (isLoading) return <div className="space-y-6 animate-pulse"><div className="h-10 w-64 bg-gray-200 dark:bg-gray-800 rounded" /><div className="h-32 bg-gray-100 dark:bg-gray-800 rounded-2xl" /></div>;
   if (isError) return <ErrorState title="Erro ao compilar indicadores" message="Não foi possível sincronizar os dados zootécnicos." onRetry={refetch} />;
   if (!summary || summary.total_animais === 0) return <EmptyState icon={BarChart3} title="Sem dados suficientes para indicadores zootécnicos" description="Cadastre animais e registre pesagens para gerar os indicadores." actionLabel="Cadastrar Animal" onAction={() => navigate('/animais')} />;
@@ -102,4 +107,4 @@ export const IndicadoresPage: React.FC = () => {
   );
 };
 
-const TabButtons: React.FC<{ currentTab: string; setSearchParams: (params: { tab: string }) => void }> = ({ currentTab, setSearchParams }) => <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-1 rounded-xl text-xs font-semibold"><button type="button" onClick={() => setSearchParams({ tab: 'inseminacoes' })} className={`px-4 py-2 rounded-lg ${currentTab === 'inseminacoes' ? 'bg-white dark:bg-gray-700 text-emerald-700 shadow-sm' : 'text-gray-600'}`}>Inseminações por Data</button><button type="button" onClick={() => setSearchParams({ tab: 'zootecnicos' })} className={`px-4 py-2 rounded-lg ${currentTab === 'zootecnicos' ? 'bg-white dark:bg-gray-700 text-emerald-700 shadow-sm' : 'text-gray-600'}`}>Indicadores Zootécnicos</button></div>;
+const TabButtons: React.FC<{ currentTab: string; setSearchParams: (params: { tab: string }) => void }> = ({ currentTab, setSearchParams }) => <div className="flex flex-wrap items-center bg-gray-100 dark:bg-gray-800 p-1 rounded-xl text-xs font-semibold"><button type="button" onClick={() => setSearchParams({ tab: 'inseminacoes' })} className={`px-4 py-2 rounded-lg ${currentTab === 'inseminacoes' ? 'bg-white dark:bg-gray-700 text-emerald-700 shadow-sm' : 'text-gray-600'}`}>Inseminações por Data</button><button type="button" onClick={() => setSearchParams({ tab: 'pesagens' })} className={`px-4 py-2 rounded-lg ${currentTab === 'pesagens' ? 'bg-white dark:bg-gray-700 text-emerald-700 shadow-sm' : 'text-gray-600'}`}>Relatório de Pesagens</button><button type="button" onClick={() => setSearchParams({ tab: 'zootecnicos' })} className={`px-4 py-2 rounded-lg ${currentTab === 'zootecnicos' ? 'bg-white dark:bg-gray-700 text-emerald-700 shadow-sm' : 'text-gray-600'}`}>Indicadores Zootécnicos</button></div>;

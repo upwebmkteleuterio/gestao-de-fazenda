@@ -40,6 +40,7 @@ type InsumosSlidePanelProps = {
   isMovimentacaoDisabledOffline: boolean;
   isMutating: boolean;
   isSaving: boolean;
+  categorias: { label: string; value: string }[];
 };
 
 export const InsumosSlidePanel: React.FC<InsumosSlidePanelProps> = ({
@@ -47,9 +48,17 @@ export const InsumosSlidePanel: React.FC<InsumosSlidePanelProps> = ({
   formCadastro, setFormCadastro, handleSaveCadastro,
   formBaixa, setFormBaixa, handleSaveBaixa,
   setItemToDelete, setModalOpen, insumos, isMovimentacaoDisabledOffline,
-  isMutating, isSaving,
+  isMutating, isSaving, categorias,
 }) => {
   const selectedBaixaInsumo = insumos.find((insumo) => insumo.id === formBaixa.insumo_id);
+
+  // Mantém a categoria atual na lista mesmo se ela tiver sido removida do cadastro.
+  const categoriasOptions = React.useMemo(() => {
+    if (!formCadastro.categoria) return categorias;
+    return categorias.some((categoria) => categoria.value === formCadastro.categoria)
+      ? categorias
+      : [...categorias, { label: formCadastro.categoria, value: formCadastro.categoria }];
+  }, [categorias, formCadastro.categoria]);
 
   return (
   <SlidePanel
@@ -119,14 +128,8 @@ export const InsumosSlidePanel: React.FC<InsumosSlidePanelProps> = ({
           label="Categoria *"
           id="cad_categoria"
           value={formCadastro.categoria}
-          onChange={(e) => setFormCadastro({ ...formCadastro, categoria: e.target.value as Insumo['categoria'] })}
-          options={[
-            { label: 'Medicamento / Vacina', value: 'medicamento' },
-            { label: 'Suplemento / Sal Mineral', value: 'suplemento' },
-            { label: 'Ração / Concentrado', value: 'racao' },
-            { label: 'Defensivo / Herbicida', value: 'defensivo' },
-            { label: 'Outros', value: 'outros' },
-          ]}
+          onChange={(e) => setFormCadastro({ ...formCadastro, categoria: e.target.value })}
+          options={categoriasOptions}
         />
         <Select
           label="Unidade de Medida *"

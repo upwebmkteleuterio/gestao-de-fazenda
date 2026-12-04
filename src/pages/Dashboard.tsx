@@ -1,12 +1,13 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users, Scale, HeartHandshake, AlertTriangle, DollarSign, Plus, ArrowRight, Activity, Pencil, WifiOff } from 'lucide-react';
+import { Users, Scale, HeartHandshake, AlertTriangle, DollarSign, Plus, ArrowRight, Activity, Pencil, WifiOff, Baby } from 'lucide-react';
 import { StatCard } from '@/components/StatCard';
 import { Card } from '@/components/Card';
 import { Button } from '@/components/Button';
 import { Badge } from '@/components/Badge';
 import { usePesagensRecentes } from '@/hooks/usePesagens';
 import { useDashboard } from '@/hooks/useDashboard';
+import { useAlertasParto } from '@/hooks/useReproducao';
 import { useAuth } from '@/contexts/AuthContext';
 import { MeshDriftShader } from '@/components/MeshDriftShader';
 import { useAppSettings } from '@/hooks/useAppSettings';
@@ -44,6 +45,7 @@ export const DashboardPage: React.FC = () => {
     dataSource: pesagensDataSource,
     snapshotCapturedAt: pesagensSnapshotCapturedAt,
   } = usePesagensRecentes();
+  const { partos, isLoading: isLoadingPartos } = useAlertasParto(15);
 
   React.useEffect(() => {
     if (!isEditingFarmName) setFarmNameDraft(farmName);
@@ -132,6 +134,15 @@ export const DashboardPage: React.FC = () => {
   const pendentes = summary?.pendentes ?? 0;
   const saldo = summary?.saldo ?? 0;
   const formatCurrency = (value: number) => value.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+
+  // Dias entre hoje e a data prevista de parto (negativo = previsão já passou).
+  const diasParaParto = (data: string): number => {
+    const hoje = new Date();
+    const base = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+    const alvo = new Date(`${data}T00:00:00`);
+    return Math.round((alvo.getTime() - base.getTime()) / 86400000);
+  };
+  const partosAtrasados = partos.filter((evento) => evento.previsao_parto && diasParaParto(evento.previsao_parto) < 0).length;
 
   return (
     <div className="space-y-8 animate-fade-in pb-12">
@@ -331,6 +342,63 @@ export const DashboardPage: React.FC = () => {
             >
               Ver Tabela Completa <ArrowRight className="w-3.5 h-3.5 ml-1" />
             </Button>
+          </div>
+        </Card>
+
+        {/* Alertas de Parto (previsão calculada no lançamento da IATF) */}
+        <Card title="Alertas de Parto" data-testid="dashboard-alerta-parto" action={<Baby className="w-5 h-5 text-emerald-500" />}>
+          <div className="space-y-4">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Matrizes com parto previsto para os próximos 15 dias (previsão do lançamento da IATF),
+              incluindo as que já passaram da data prevista.
+            </p>
+
+            {isLoadingPartos ? (
+              <div className="h-16 rounded-xl bg-gray-100 dark:bg-gray-800 animate-pulse" />
+            ) : partos.length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                {isOffline
+                  ? 'Os alertas de parto ficam disponíveis quando a conexão voltar.'
+                  : 'Nenhuma matriz com parto previsto nos próximos 15 dias.'}
+              </p>
+            ) : (
+              <>
+                {partosAtrasados > 0 && (
+                  <p className="text-xs font-semibold text-red-700 dark:text-red-400">
+                    {partosAtrasados} matriz(es) com a data prevista já vencida.
+                  </p>
+                )}
+                {partos.map((evento) => {
+                  const dias = evento.previsao_parto ? diasParaParto(evento.previsao_parto) : 0;
+                  const atrasado = dias < 0;
+                  return (
+                    <div
+                      key={evento.id}
+                      className={`p-3.5 rounded-xl border flex justify-between items-center ${
+                        atrasado
+                          ? 'border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20'
+                          : 'border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20'
+                      }`}
+                    >
+                      <div>
+                        <p className="font-semibold text-sm text-gray-900 dark:text-gray-100">
+                          Brinco #{evento.brinco_matriz}
+                        </p>
+                        <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+                          Previsão: {new Date(`${evento.previsao_parto}T00:00:00`).toLocaleDateString('pt-BR')}
+                          {evento.dados_protocolo?.touro ? ` • Touro: ${evento.dados_protocolo.touro}` : ''}
+                        </p>
+                      </div>
+                      <Badge variant={atrasado ? 'danger' : 'warning'}>
+                        {atrasado
+                          ? `Atrasado ${Math.abs(dias)} dia(s)`
+                          : dias === 0 ? 'Hoje' : `Faltam ${dias} dia(s)`}
+                      </Badge>
+                    </div>
+                  );
+                })}
+              </>
+            )}
           </div>
         </Card>
 

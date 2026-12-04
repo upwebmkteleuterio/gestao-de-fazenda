@@ -1,0 +1,1 @@
+create policy "insumo_categorias_authenticated_access" on public.insumo_categorias as permissive for all to authenticated using ((current_user_role() = any (array['superadmin'::text, 'assistant'::text]))) with check ((current_user_role() = any (array['superadmin'::text, 'assistant'::text])))

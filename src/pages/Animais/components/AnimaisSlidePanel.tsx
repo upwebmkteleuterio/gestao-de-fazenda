@@ -46,11 +46,13 @@ import {
     RegistroToqueAno,
     TipoCobertura,
     Lote,
+    EventoReproducao,
 } from "../../../types/database";
 
 import { Tabs } from "../../../components/Tabs";
 import { isPlausibleAnimalWeight } from "@/services/domainValidation";
 import { useAnimalChildren } from "@/hooks/useAnimais";
+import { useEventosDoAnimal } from "@/hooks/useReproducao";
 import { MaeSearchInput } from "./MaeSearchInput";
 import { TouroSearchInput } from "./TouroSearchInput";
 import { AnimalAvatar } from "@/components/AnimalAvatar";
@@ -132,6 +134,8 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
     const childrenParentId = slideMode === "view" && selectedAnimal && ["vaca", "matriz", "novilha"].includes(selectedAnimal.tipo_animal) ? selectedAnimal.id : undefined;
     const childrenQuery = useAnimalChildren(childrenParentId);
     const children = childrenQuery.data?.data ?? [];
+    const reproducaoQuery = useEventosDoAnimal(selectedAnimal?.id ?? "", slideMode === "view" && Boolean(selectedAnimal));
+    const eventosReprodutivos = [...reproducaoQuery.eventos].sort((a, b) => b.data_principal.localeCompare(a.data_principal));
 
     const parentLabel = (reference?: string) => {
         if (!reference)
@@ -273,6 +277,50 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                             </p>
                         </div>)}
                     </div>
+                    <section aria-label="Histórico Reprodutivo" className="space-y-3 rounded-xl border border-purple-100 bg-purple-50/50 p-4 dark:border-purple-800/40 dark:bg-purple-950/20">
+                        <h4 className="text-xs font-bold uppercase tracking-wide text-purple-800 dark:text-purple-300">Histórico Reprodutivo</h4>
+                        {reproducaoQuery.isLoading ? (
+                            <p className="text-sm text-gray-500 dark:text-gray-400">Carregando histórico reprodutivo...</p>
+                        ) : eventosReprodutivos.length > 0 ? (
+                            <ul className="space-y-2">
+                                {eventosReprodutivos.map((evento: EventoReproducao) => {
+                                    const protocolo = {
+                                        iatf: { label: "IATF", variant: "info" as const, Icon: InseminacaoIcon },
+                                        monta_natural: { label: "Monta Natural", variant: "warning" as const, Icon: MontaNaturalIcon },
+                                        tetf: { label: "TETF (Embrião)", variant: "success" as const, Icon: Wheat },
+                                        dg: { label: "Diagnóstico DG", variant: "neutral" as const, Icon: Activity },
+                                    }[evento.tipo_protocolo];
+                                    const resultadoDg = evento.resultado_dg === "cheia"
+                                        ? "Cheia"
+                                        : evento.resultado_dg === "vazia" ? "Vazia" : evento.resultado_dg === "pendente" ? "Pendente" : undefined;
+                                    return (
+                                        <li key={evento.id} className="rounded-lg border border-white bg-white/90 p-3 dark:border-gray-700 dark:bg-gray-800/80">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <Badge variant={protocolo.variant}>
+                                                    <protocolo.Icon className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                                                    {protocolo.label}
+                                                </Badge>
+                                                <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-600 dark:text-gray-300">
+                                                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    {new Date(`${evento.data_principal}T00:00:00`).toLocaleDateString("pt-BR")}
+                                                </span>
+                                            </div>
+                                            {evento.dados_protocolo?.touro && (
+                                                <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">Touro: <span className="font-semibold">{evento.dados_protocolo.touro}</span></p>
+                                            )}
+                                            {evento.tipo_protocolo === "dg" && resultadoDg && (
+                                                <p className="mt-1 text-sm text-gray-700 dark:text-gray-200">Resultado: <span className="font-semibold">{resultadoDg}</span></p>
+                                            )}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        ) : (
+                            <p className="rounded-lg border border-dashed border-purple-200 px-3 py-3 text-sm text-gray-500 dark:border-purple-800 dark:text-gray-400">
+                                Nenhum evento reprodutivo registrado.
+                            </p>
+                        )}
+                    </section>
                     <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 dark:border-emerald-800/40 dark:bg-emerald-950/20">
                         <p className="text-xs font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Pasto atual</p>
                         <p className="mt-1 font-medium text-gray-800 dark:text-gray-200">{pastureName || "Nenhum pasto vinculado"}</p>

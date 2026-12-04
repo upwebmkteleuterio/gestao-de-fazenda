@@ -1,0 +1,1 @@
+alter table public.insumo_categorias enable row level security

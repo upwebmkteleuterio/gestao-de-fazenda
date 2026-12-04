@@ -1,0 +1,1 @@
+create unique index if not exists insumo_categorias_nome_unico on public.insumo_categorias (lower(nome))

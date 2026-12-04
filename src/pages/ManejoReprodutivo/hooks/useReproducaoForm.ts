@@ -414,6 +414,7 @@ export const useReproducaoForm = ({
     activeTab,
     setActiveTab,
     selectedCowIds,
+    setSelectedCowIds,
     toggleCowSelection,
     selectAllCows,
     clearCowSelection: () => setSelectedCowIds([]),

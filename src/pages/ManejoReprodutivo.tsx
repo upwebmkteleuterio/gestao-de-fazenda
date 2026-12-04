@@ -77,6 +77,7 @@ export const ManejoReprodutivoPage: React.FC = () => {
     activeTab,
     setActiveTab,
     selectedCowIds,
+    setSelectedCowIds,
     toggleCowSelection,
     selectAllCows,
     clearCowSelection,
@@ -216,6 +217,7 @@ export const ManejoReprodutivoPage: React.FC = () => {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         selectedCowIds={selectedCowIds}
+        setSelectedCowIds={setSelectedCowIds}
         toggleCowSelection={toggleCowSelection}
         toggleAllCows={selectAllCows}
         clearCowSelection={clearCowSelection}

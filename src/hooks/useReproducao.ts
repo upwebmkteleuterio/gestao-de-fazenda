@@ -182,3 +182,49 @@ export const useReproducao = (filters?: ReproducaoReportFilters, options?: UseRe
     isSaving: createMutation.isPending || createBatchMutation.isPending || updateMutation.isPending,
   };
 };
+
+export const useEventosDoAnimal = (animalId: string, enabled = true) => {
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const query = useQuery({
+    queryKey: ['reproducao-animal', userId, animalId],
+    queryFn: () => reproducaoService.getByAnimal(animalId),
+    enabled: enabled && Boolean(userId) && Boolean(animalId),
+  });
+
+  return {
+    eventos: query.data ?? [],
+    isLoading: query.isLoading,
+    isError: query.isError,
+  };
+};
+
+/**
+ * Partos previstos (IATF) para o alerta do painel: matrizes que vão parir dentro de `dias`
+ * e as que já passaram da previsão.
+ */
+export const useAlertasParto = (dias = 15) => {
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const connectivityStatus = useConnectivityStore((state) => state.status);
+  const offline = connectivityStatus === 'offline' || (typeof navigator !== 'undefined' && !navigator.onLine);
+  const wasOffline = useRef(offline);
+  const query = useQuery({
+    queryKey: ['reproducao-partos', userId, dias],
+    queryFn: () => reproducaoService.getPartosProximos(dias),
+    enabled: Boolean(userId),
+  });
+
+  // Os alertas só são buscados com conexão. Quando a rede volta, recarrega sozinho para não
+  // deixar o painel preso sem os partos previstos.
+  useEffect(() => {
+    if (!offline && wasOffline.current) void query.refetch();
+    wasOffline.current = offline;
+  }, [offline, query.refetch]);
+
+  return {
+    partos: query.data ?? [],
+    isLoading: query.isLoading,
+    isError: query.isError,
+  };
+};

@@ -362,13 +362,14 @@ export const validateSanitarioFields = (
   }
 };
 
-const insumoCategorias: Insumo['categoria'][] = ['medicamento', 'suplemento', 'racao', 'defensivo', 'outros'];
 const insumoUnidades: Insumo['unidade_medida'][] = ['Frasco', 'Dose', 'Kg', 'Saco', 'Litro', 'Unidade', 'ml'];
 
 export const validateInsumoFields = (item: Partial<Insumo>): void => {
   if (typeof item.nome_produto !== 'string' || !item.nome_produto.trim()) throw new DomainValidationError('Informe o nome do produto.');
   if (item.nome_produto.trim().length > MAX_DOMAIN_TEXT_LENGTH) throw new DomainValidationError(`O nome do produto deve ter no máximo ${MAX_DOMAIN_TEXT_LENGTH} caracteres.`);
-  if (!insumoCategorias.includes(item.categoria as Insumo['categoria'])) throw new DomainValidationError('Selecione uma categoria de insumo válida.');
+  // A fazenda pode cadastrar novas categorias, então basta ser um texto válido e não vazio.
+  if (typeof item.categoria !== 'string' || !item.categoria.trim()) throw new DomainValidationError('Selecione uma categoria de insumo válida.');
+  if (item.categoria.trim().length > MAX_DOMAIN_TEXT_LENGTH) throw new DomainValidationError(`A categoria do insumo deve ter no máximo ${MAX_DOMAIN_TEXT_LENGTH} caracteres.`);
   if (!insumoUnidades.includes(item.unidade_medida as Insumo['unidade_medida'])) throw new DomainValidationError('Selecione uma unidade de medida válida.');
   for (const [value, label] of [[item.estoque_atual, 'A quantidade inicial'], [item.estoque_minimo, 'O estoque mínimo'], [item.custo_unitario, 'O custo unitário']] as const) {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_DOMAIN_QUANTITY) throw new DomainValidationError(`${label} deve ser um número finito entre 0 e ${MAX_DOMAIN_QUANTITY}.`);

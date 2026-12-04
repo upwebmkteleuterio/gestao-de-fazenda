@@ -509,6 +509,11 @@ const toReportParams = (filters?: ReproducaoReportFilters) => ({
   p_categoria: filters?.categoria && filters.categoria !== 'all' ? filters.categoria : null,
 });
 
+/** Data local no formato aceito pelo banco (evita o deslocamento de fuso do toISOString). */
+const toDateInput = (date: Date): string => (
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+);
+
 export const reproducaoService = {
   getReportSummary: async (filters?: ReproducaoReportFilters): Promise<ReproducaoReportSummary> => {
     validateReportFilters(filters ?? {});
@@ -526,6 +531,64 @@ export const reproducaoService = {
       datas_com_registros: row.datas_com_registros ?? [],
       touros: row.touros ?? [],
     };
+  },
+
+  getByAnimal: async (animalId: string): Promise<EventoReproducao[]> => {
+    const userId = await getCurrentUserId();
+    if (!userId) return [];
+
+    const readCachedEvents = async (): Promise<EventoReproducao[]> => {
+      try {
+        const cached = await readRecentWindow(userId);
+        return cached.data.filter((evento) => evento.animal_id === animalId);
+      } catch {
+        return [];
+      }
+    };
+
+    if (!isBrowserOnline()) return readCachedEvents();
+
+    try {
+      const { data, error } = await supabase
+        .from('eventos_reproducao')
+        .select('*')
+        .eq('animal_id', animalId)
+        .order('data_principal', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      return ((data ?? []) as unknown as ReproducaoDbRow[]).map(toEvento);
+    } catch (error) {
+      if (isNetworkError(error)) return readCachedEvents();
+      throw error;
+    }
+  },
+
+  /**
+   * Partos previstos pelo sistema (previsão gravada no lançamento da IATF): inclui as matrizes
+   * que vão parir dentro do limite de dias e as que já passaram da previsão (atrasadas).
+   */
+  getPartosProximos: async (dias = 15, atrasoDias = 30): Promise<EventoReproducao[]> => {
+    const userId = await getCurrentUserId();
+    if (!userId || !isBrowserOnline()) return [];
+    const hoje = new Date();
+    const inicio = new Date(hoje);
+    inicio.setDate(inicio.getDate() - atrasoDias);
+    const fim = new Date(hoje);
+    fim.setDate(fim.getDate() + dias);
+    try {
+      const { data, error } = await supabase
+        .from('eventos_reproducao')
+        .select('*')
+        .not('previsao_parto', 'is', null)
+        .gte('previsao_parto', toDateInput(inicio))
+        .lte('previsao_parto', toDateInput(fim))
+        .order('previsao_parto', { ascending: true });
+      if (error) throw error;
+      return ((data ?? []) as unknown as ReproducaoDbRow[]).map(toEvento);
+    } catch (error) {
+      if (isNetworkError(error)) return [];
+      throw error;
+    }
   },
 
   getAll: async (

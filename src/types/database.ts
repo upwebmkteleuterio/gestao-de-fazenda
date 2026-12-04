@@ -171,7 +171,9 @@ export interface Insumo {
   id: string;
   nome_produto: string;
   unidade_medida: 'Frasco' | 'Dose' | 'Kg' | 'Saco' | 'Litro' | 'Unidade' | 'ml';
-  categoria: 'medicamento' | 'suplemento' | 'racao' | 'defensivo' | 'outros';
+  // Categorias padrão ficam em src/constants/insumoCategorias.ts; a fazenda pode cadastrar
+  // novas categorias, por isso o tipo é livre.
+  categoria: string;
   estoque_minimo: number;
   estoque_atual: number;
   custo_unitario: number;

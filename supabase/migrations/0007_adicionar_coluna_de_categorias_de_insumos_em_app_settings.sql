@@ -1,0 +1,1 @@
+alter table public.app_settings add column if not exists insumo_categorias jsonb not null default '[]'::jsonb
