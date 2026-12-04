@@ -8,7 +8,9 @@ test('renomear lote e confirmar o novo nome na lista', async ({ page }) => {
 
   const brinco = `E2E-LOTE-${Date.now()}`;
   const nomeOriginal = `Lote E2E ${Date.now()}`;
-  const nomeAtualizado = `${nomeOriginal} Renomeado`;
+  // O novo nome não pode conter o antigo: a asserção de que o nome antigo saiu da lista
+  // casaria com a linha renomeada.
+  const nomeAtualizado = `Lote Renomeado ${Date.now()}`;
 
   await page.goto('/animais');
   await page.getByRole('button', { name: 'Cadastrar Animal' }).click();
@@ -27,8 +29,20 @@ test('renomear lote e confirmar o novo nome na lista', async ({ page }) => {
   // O animal precisa estar selecionado, senão o lote não é criado.
   await expect(page.getByRole('button', { name: `Remover animal ${brinco}` })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Criar Lote' }).click();
-  await expect(page.getByText(`Lote "${nomeOriginal}" criado com sucesso!`)).toBeVisible({ timeout: 45000 });
+  // A criação do lote recusa animais que ainda estão na fila de sincronização ("Aguardando a
+  // sincronização dos animais vinculados ao lote."). O animal chega ao banco antes de a fila
+  // local ser limpa, então o teste tenta de novo até a fila liberar.
+  const sucessoLote = page.getByText(`Lote "${nomeOriginal}" criado com sucesso!`);
+  for (let tentativa = 0; tentativa < 8; tentativa += 1) {
+    await page.getByRole('button', { name: 'Criar Lote' }).click();
+    const resultado = await Promise.race([
+      sucessoLote.waitFor({ state: 'visible', timeout: 15000 }).then(() => 'sucesso' as const).catch(() => 'sem-resposta' as const),
+      page.getByText('Erro ao criar lote.').waitFor({ state: 'visible', timeout: 15000 }).then(() => 'erro' as const).catch(() => 'sem-resposta' as const),
+    ]);
+    if (resultado === 'sucesso') break;
+    await page.waitForTimeout(3000);
+  }
+  await expect(sucessoLote).toBeVisible({ timeout: 45000 });
 
   let loteRow = page.getByRole('row', { name: new RegExp(nomeOriginal) });
   await expect(loteRow).toBeVisible({ timeout: 45000 });

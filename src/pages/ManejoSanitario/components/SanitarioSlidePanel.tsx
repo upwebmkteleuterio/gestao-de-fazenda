@@ -126,7 +126,7 @@ export const SanitarioSlidePanel: React.FC<SanitarioSlidePanelProps> = ({
                   <Button variant="ghost" onClick={() => setSlideOpen(false)} disabled={isMutating} className="min-h-[44px]">
                     Cancelar
                   </Button>
-                  <Button variant="primary" onClick={handleSave} loading={isSaving} disabled={isOffline || isMutating} className="min-h-[44px]">
+                  <Button variant="primary" onClick={handleSave} loading={isSaving} disabled={isMutating || (isOffline && slideMode !== 'create')} className="min-h-[44px]">
                     {isSaving ? 'Salvando...' : 'Salvar Manejo'}
                   </Button>
                 </>
@@ -135,7 +135,7 @@ export const SanitarioSlidePanel: React.FC<SanitarioSlidePanelProps> = ({
           </div>
         }
       >
-        <fieldset disabled={slideMode === 'view' || isOffline || isMutating} className="space-y-6 border-0 p-0 m-0 min-w-0">
+        <fieldset disabled={slideMode === 'view' || isMutating || (isOffline && slideMode !== 'create')} className="space-y-6 border-0 p-0 m-0 min-w-0">
           {/* SESSÃO 1: INFORMAÇÕES */}
           <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-4 bg-white dark:bg-gray-900 space-y-4 shadow-sm">
             <div className="flex items-center space-x-2 pb-2 border-b border-gray-100 dark:border-gray-800">

@@ -1,14 +1,23 @@
 import { getCurrentUserId as readCurrentUserId, supabase } from '@/integrations/supabase/client';
 import {
+  deleteOfflineRecord,
   deleteOfflineRecords,
+  deleteOutboxOperation,
+  getOfflineRecord,
   getOfflineSnapshot,
   listOfflineRecords,
+  listOutboxOperations,
+  markOutboxOperationFailed,
+  markOutboxOperationProcessing,
+  saveOfflineRecord,
+  saveOfflineRecordAndEnqueue,
   saveOfflineRecords,
   saveOfflineSnapshot,
+  type OutboxOperation,
 } from '@/offline/database';
 import { isNetworkFailure } from '@/offline/network';
 import { useConnectivityStore } from '@/store/useConnectivityStore';
-import { ManejoSanitario, MedicamentoAplicado } from '@/types/database';
+import { Animal, Insumo, ManejoSanitario, MedicamentoAplicado } from '@/types/database';
 import { MAX_DOMAIN_QUANTITY, validateSanitarioFields } from '@/services/domainValidation';
 import { insumosService, removerMovimentacoesPorOrigem } from '@/services/insumosService';
 
@@ -62,6 +71,9 @@ const PAGE_SIZE = 10;
 const PAGE_SNAPSHOT_KEY = (userId: string, status: ManejoSanitario['status']) => `${ENTITY}:first-page:${status}:${userId}`;
 const STATS_SNAPSHOT_KEY = (userId: string) => `${ENTITY}:stats:${userId}`;
 const localRecordKey = (userId: string, id: string) => `${ENTITY}:${userId}:${id}`;
+// Manejos criados sem conexão: entidade própria, mesclada na leitura offline até o envio.
+const PENDING_ENTITY = 'manejo_sanitario:pendente';
+const pendingRecordKey = (userId: string, id: string) => `${PENDING_ENTITY}:${userId}:${id}`;
 
 const isBrowserOnline = (): boolean => (
   (typeof navigator === 'undefined' || navigator.onLine)
@@ -191,14 +203,20 @@ const readLocalPage = async (
   userId: string,
   status: ManejoSanitario['status'],
 ): Promise<{ data: ManejoSanitario[]; capturedAt?: string }> => {
-  const [snapshot, records] = await Promise.all([
+  const [snapshot, records, pending] = await Promise.all([
     getOfflineSnapshot<ManejoSanitario[]>(PAGE_SNAPSHOT_KEY(userId, status)),
     listOfflineRecords<ManejoSanitario>({ userId, entity: ENTITY }),
+    listOfflineRecords<ManejoSanitario>({ userId, entity: PENDING_ENTITY }),
   ]);
   const snapshotData = Array.isArray(snapshot?.data) ? snapshot.data : undefined;
-  const data = (snapshotData ?? records
-    .filter((record) => record.userId === userId && record.data.status === status)
-    .map((record) => record.data))
+  // Manejos lançados sem conexão aparecem na lista offline enquanto aguardam envio.
+  const data = [
+    ...(snapshotData ?? records
+      .filter((record) => record.userId === userId && record.data.status === status)
+      .map((record) => record.data)),
+    ...pending.map((record) => record.data),
+  ]
+    .filter((manejo, index, lista) => lista.findIndex((candidato) => candidato.id === manejo.id) === index)
     .filter((manejo) => manejo.status === status)
     .sort(compareMaisRecentes)
     .slice(0, PAGE_SIZE);
@@ -206,16 +224,25 @@ const readLocalPage = async (
 };
 
 const readLocalStats = async (userId: string): Promise<SanitarioStats> => {
-  const [snapshot, records] = await Promise.all([
+  const [snapshot, records, pending] = await Promise.all([
     getOfflineSnapshot<{ andamento: number; concluido: number }>(STATS_SNAPSHOT_KEY(userId)),
     listOfflineRecords<ManejoSanitario>({ userId, entity: ENTITY }),
+    listOfflineRecords<ManejoSanitario>({ userId, entity: PENDING_ENTITY }),
   ]);
+  const pendentes = pending.map((record) => record.data);
+  const pendentesAndamento = pendentes.filter((manejo) => manejo.status === 'andamento').length;
+  const pendentesConcluido = pendentes.filter((manejo) => manejo.status === 'concluido').length;
   if (snapshot?.data) {
-    return { ...snapshot.data, source: 'local', capturedAt: snapshot.capturedAt };
+    return {
+      andamento: snapshot.data.andamento + pendentesAndamento,
+      concluido: snapshot.data.concluido + pendentesConcluido,
+      source: 'local',
+      capturedAt: snapshot.capturedAt,
+    };
   }
   return {
-    andamento: records.filter((record) => record.data.status === 'andamento').length,
-    concluido: records.filter((record) => record.data.status === 'concluido').length,
+    andamento: records.filter((record) => record.data.status === 'andamento').length + pendentesAndamento,
+    concluido: records.filter((record) => record.data.status === 'concluido').length + pendentesConcluido,
     source: 'local',
   };
 };
@@ -299,6 +326,26 @@ const syncRelations = async (manejo: ManejoSanitario): Promise<void> => {
   }
 };
 
+const buildManejoPayload = (manejo: ManejoSanitario) => ({
+  id: manejo.id,
+  nome_lote: manejo.nome_lote.trim(),
+  data_manejo: manejo.data_manejo,
+  responsavel_tecnico: manejo.responsavel_tecnico.trim(),
+  tipo_manejo: manejo.tipo_manejo.trim(),
+  observacoes: manejo.observacoes?.trim() || null,
+  status: manejo.status,
+  medicamentos: manejo.medicamentos.map((medicamento) => ({
+    insumo_id: medicamento.insumo_id,
+    nome_produto: medicamento.nome_produto.trim(),
+    dose: medicamento.dose.trim(),
+    quantidade_total: medicamento.quantidade_total,
+  })),
+  animais_ids: [...manejo.animais_ids],
+  criar_lembrete: manejo.criar_lembrete ?? false,
+  data_lembrete: manejo.data_lembrete || null,
+  status_sincronizacao: false,
+});
+
 const generateMovimentacoes = async (manejo: ManejoSanitario): Promise<void> => {
   for (const medicamento of manejo.medicamentos) {
     if (medicamento.insumo_id && medicamento.quantidade_total > 0) {
@@ -364,6 +411,153 @@ const validatePersistence = async (manejo: ManejoSanitario, previous?: ManejoSan
     const available = (stockByInsumo.get(insumoId) ?? 0) + (restoredByInsumo.get(insumoId) ?? 0);
     if (quantity > available) throw new Error('Estoque insuficiente para registrar as baixas automáticas do manejo.');
   });
+};
+
+// ---------------------------------------------------------------------------
+// Lançamento sem conexão: valida pelo cache e enfileira o envio.
+// ---------------------------------------------------------------------------
+
+type ManejoOutboxPayload = { id: string };
+
+type LocalManejo = ManejoSanitario & {
+  syncStatus?: 'pending' | 'processing' | 'error';
+  syncError?: string;
+};
+
+const validatePersistenceLocal = async (userId: string, manejo: ManejoSanitario): Promise<void> => {
+  const [animaisLocais, insumosLocais] = await Promise.all([
+    listOfflineRecords<Animal>({ userId, entity: 'animal' }),
+    listOfflineRecords<Insumo>({ userId, entity: 'insumo' }),
+  ]);
+  // O cache pode estar incompleto: valida o que existe localmente e deixa a conferência final
+  // (inclusive de saldo de estoque) para o momento do envio.
+  const animalIds = animaisLocais.length
+    ? manejo.animais_ids.filter((id) => animaisLocais.some((record) => record.entityId === id))
+    : manejo.animais_ids;
+  const insumoIds = [...new Set(manejo.medicamentos.map((medicamento) => medicamento.insumo_id))];
+  const insumosParaValidar = insumosLocais.length
+    ? insumoIds.filter((id) => insumosLocais.some((record) => record.entityId === id))
+    : insumoIds;
+  validateSanitarioFields(manejo, animalIds, insumosParaValidar);
+};
+
+const createManejoOffline = async (
+  userId: string,
+  item: Omit<ManejoSanitario, 'id' | 'createdAt' | 'status_sincronizacao'>,
+): Promise<ManejoSanitario> => {
+  const now = new Date().toISOString();
+  const manejo: LocalManejo = { ...item, id: `man-${crypto.randomUUID()}`, status_sincronizacao: false, createdAt: now, syncStatus: 'pending' };
+  await validatePersistenceLocal(userId, manejo);
+  await saveOfflineRecordAndEnqueue(
+    { key: pendingRecordKey(userId, manejo.id), userId, entity: PENDING_ENTITY, entityId: manejo.id, data: manejo, updatedAt: now },
+    { userId, entity: ENTITY, operation: 'create', payload: { id: manejo.id } satisfies ManejoOutboxPayload },
+  );
+  return manejo;
+};
+
+const setPendingManejoStatus = async (
+  userId: string,
+  id: string,
+  status: NonNullable<LocalManejo['syncStatus']>,
+  error?: string,
+): Promise<void> => {
+  const record = await getOfflineRecord<LocalManejo>(pendingRecordKey(userId, id));
+  if (!record || record.userId !== userId || record.entity !== PENDING_ENTITY) return;
+  await saveOfflineRecord({
+    ...record,
+    data: { ...record.data, syncStatus: status, syncError: error },
+    updatedAt: new Date().toISOString(),
+  });
+};
+
+const remoteCreateManejo = async (manejo: ManejoSanitario): Promise<void> => {
+  await validatePersistence(manejo);
+  const { error } = await supabase.from('manejos_sanitarios').insert(buildManejoPayload(manejo));
+  if (error) {
+    // Reenvio de uma fila antiga: se o manejo já está no servidor, o envio está concluído.
+    const existente = await getManejoRow(manejo.id);
+    if (!existente) throw error;
+  }
+  await syncRelations(manejo);
+  if (manejo.status === 'concluido') {
+    // Reenvio não pode duplicar as baixas de estoque.
+    await removerMovimentacoesPorOrigem(manejo.id);
+    await generateMovimentacoes(manejo);
+  }
+};
+
+let activeSanitarioSync: { userId: string; promise: Promise<void> } | null = null;
+let sanitarioRetryTimer: { userId: string; timeoutId: ReturnType<typeof setTimeout> } | null = null;
+const cancelSanitarioRetry = () => {
+  if (sanitarioRetryTimer) {
+    clearTimeout(sanitarioRetryTimer.timeoutId);
+    sanitarioRetryTimer = null;
+  }
+};
+const scheduleSanitarioRetry = (userId: string, nextRetryAt: string) => {
+  cancelSanitarioRetry();
+  const timeoutId = setTimeout(() => {
+    sanitarioRetryTimer = null;
+    if (isBrowserOnline()) void syncSanitario(userId).catch(() => undefined);
+  }, Math.max(0, new Date(nextRetryAt).getTime() - Date.now()));
+  sanitarioRetryTimer = { userId, timeoutId };
+};
+useConnectivityStore.subscribe((state) => {
+  if (state.status === 'offline') {
+    cancelSanitarioRetry();
+    return;
+  }
+  // Voltou a conexão: envia o que ficou na fila.
+  if (state.status === 'online') void syncSanitario().catch(() => undefined);
+});
+
+/** Envia os manejos sanitários criados sem conexão. */
+export const syncSanitario = async (requestedUserId?: string): Promise<void> => {
+  const userId = requestedUserId ?? await getCurrentUserId();
+  if (!userId || !isBrowserOnline() || (await getCurrentUserId()) !== userId) return;
+  if (activeSanitarioSync) return activeSanitarioSync.promise;
+
+  let promise: Promise<void>;
+  promise = (async () => {
+    const operations = await listOutboxOperations<ManejoOutboxPayload>({ userId, entity: ENTITY });
+    if (operations.length === 0) return;
+    useConnectivityStore.getState().setSyncing();
+    let retryAt: string | null = null;
+    for (const operation of operations as Array<OutboxOperation<ManejoOutboxPayload>>) {
+      if ((await getCurrentUserId()) !== userId) return;
+      if (operation.nextRetryAt && operation.nextRetryAt > new Date().toISOString()) {
+        if (!retryAt || operation.nextRetryAt < retryAt) retryAt = operation.nextRetryAt;
+        continue;
+      }
+      const record = await getOfflineRecord<LocalManejo>(pendingRecordKey(userId, operation.payload.id));
+      if (!record) {
+        await deleteOutboxOperation(operation.id);
+        continue;
+      }
+      try {
+        await markOutboxOperationProcessing(operation.id);
+        await setPendingManejoStatus(userId, operation.payload.id, 'processing');
+        await remoteCreateManejo(record.data);
+        await deleteOfflineRecord(pendingRecordKey(userId, operation.payload.id));
+        await deleteOutboxOperation(operation.id);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Falha ao sincronizar o manejo sanitário';
+        const failed = await markOutboxOperationFailed(operation.id, message, new Date(Date.now() + 5000).toISOString());
+        const failedRetryAt = failed?.nextRetryAt ?? null;
+        if (failedRetryAt && (!retryAt || failedRetryAt < retryAt)) retryAt = failedRetryAt;
+        await setPendingManejoStatus(userId, operation.payload.id, 'error', message);
+        if (!isNetworkError(error)) useConnectivityStore.getState().setError(message);
+        continue;
+      }
+    }
+    if (retryAt) scheduleSanitarioRetry(userId, retryAt);
+    useConnectivityStore.getState().resolveAfterSync();
+  })().finally(() => {
+    if (activeSanitarioSync?.promise === promise) activeSanitarioSync = null;
+  });
+
+  activeSanitarioSync = { userId, promise };
+  return promise;
 };
 
 export const sanitarioService = {
@@ -472,30 +666,16 @@ export const sanitarioService = {
   },
 
   create: async (item: Omit<ManejoSanitario, 'id' | 'createdAt' | 'status_sincronizacao'>): Promise<ManejoSanitario> => {
-    if (!isBrowserOnline()) throw new Error('Ação indisponível offline.');
+    if (!isBrowserOnline()) {
+      const offlineUserId = await getCurrentUserId();
+      if (!offlineUserId) throw new Error('Sua sessão expirou. Entre novamente.');
+      return createManejoOffline(offlineUserId, item);
+    }
     try {
       const id = `man-${crypto.randomUUID()}`;
       const manejo: ManejoSanitario = { ...item, id, status_sincronizacao: false, createdAt: '' };
       await validatePersistence(manejo);
-      const payload = {
-        id,
-        nome_lote: manejo.nome_lote.trim(),
-        data_manejo: manejo.data_manejo,
-        responsavel_tecnico: manejo.responsavel_tecnico.trim(),
-        tipo_manejo: manejo.tipo_manejo.trim(),
-        observacoes: manejo.observacoes?.trim() || null,
-        status: manejo.status,
-        medicamentos: manejo.medicamentos.map((medicamento) => ({
-          insumo_id: medicamento.insumo_id,
-          nome_produto: medicamento.nome_produto.trim(),
-          dose: medicamento.dose.trim(),
-          quantidade_total: medicamento.quantidade_total,
-        })),
-        animais_ids: [...manejo.animais_ids],
-        criar_lembrete: manejo.criar_lembrete ?? false,
-        data_lembrete: manejo.data_lembrete || null,
-        status_sincronizacao: false,
-      };
+      const payload = buildManejoPayload(manejo);
       const { error } = await supabase.from('manejos_sanitarios').insert(payload);
       if (error) throw error;
 
@@ -511,6 +691,11 @@ export const sanitarioService = {
       if (!created) throw new Error('Manejo não encontrado');
       return created;
     } catch (error) {
+      // A conexão pode cair no meio do envio: o manejo entra na fila em vez de se perder.
+      if (isNetworkError(error)) {
+        const offlineUserId = await getCurrentUserId();
+        if (offlineUserId) return createManejoOffline(offlineUserId, item);
+      }
       if (error instanceof Error && error.name === 'DomainValidationError') throw error;
       throw withPersistenceError('Não foi possível salvar o manejo sanitário', error);
     }

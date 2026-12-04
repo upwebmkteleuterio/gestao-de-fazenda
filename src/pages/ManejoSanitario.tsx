@@ -421,7 +421,8 @@ export const ManejoSanitarioPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
-          <Button variant="primary" icon={Plus} onClick={isOffline ? undefined : handleOpenCreate} disabled={isOffline} title={isOffline ? 'Novo manejo indisponível offline' : undefined}>
+          {/* Lançamentos continuam liberados sem conexão: ficam na fila de sincronização. */}
+          <Button variant="primary" icon={Plus} onClick={handleOpenCreate}>
             Novo Manejo
           </Button>
         </div>
@@ -432,7 +433,8 @@ export const ManejoSanitarioPage: React.FC = () => {
           <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div className="text-sm">
             <p className="font-semibold">Modo offline: exibindo as duas primeiras páginas locais.</p>
-            <p className="mt-0.5 text-xs">Busca, filtro, paginação e ações ficam disponíveis novamente quando a conexão for restaurada. As duas abas continuam disponíveis offline.</p>
+            <p className="mt-0.5 text-xs">Busca, filtro e paginação ficam disponíveis novamente quando a conexão for restaurada. As duas abas continuam disponíveis offline.</p>
+            <p className="mt-0.5 text-xs">Novos manejos continuam liberados: ficam salvos no aparelho e são enviados quando a conexão voltar.</p>
             {capturedAt && <p className="mt-1 text-[11px] opacity-80">Cache atualizado em {new Date(capturedAt).toLocaleString('pt-BR')}</p>}
           </div>
         </div>
@@ -530,8 +532,8 @@ export const ManejoSanitarioPage: React.FC = () => {
                   ? 'Não há protocolos de vacinação, vermifugação ou tratamentos pendentes no momento.'
                   : 'Nenhum histórico de manejo finalizado encontrado para os filtros selecionados.'
               }
-              actionLabel={isOffline ? undefined : 'Novo Manejo'}
-              onAction={isOffline ? undefined : handleOpenCreate}
+              actionLabel="Novo Manejo"
+              onAction={handleOpenCreate}
             />
           </div>
         ) : (

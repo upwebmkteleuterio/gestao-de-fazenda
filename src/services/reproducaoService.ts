@@ -1,5 +1,21 @@
 import { getCurrentUserId as readCurrentUserId, supabase } from '@/integrations/supabase/client';
-import { getOfflineSnapshot, listOfflineRecords, saveOfflineRecords, saveOfflineSnapshot, deleteOfflineRecords, replaceOfflineRecordsAndSnapshot } from '@/offline/database';
+import {
+  deleteOfflineRecord,
+  deleteOfflineRecords,
+  deleteOutboxOperation,
+  getOfflineRecord,
+  getOfflineSnapshot,
+  listOfflineRecords,
+  listOutboxOperations,
+  markOutboxOperationFailed,
+  markOutboxOperationProcessing,
+  replaceOfflineRecordsAndSnapshot,
+  saveOfflineRecord,
+  saveOfflineRecordAndEnqueue,
+  saveOfflineRecords,
+  saveOfflineSnapshot,
+  type OutboxOperation,
+} from '@/offline/database';
 import { isNetworkFailure } from '@/offline/network';
 import { useConnectivityStore } from '@/store/useConnectivityStore';
 import { Animal, EventoReproducao } from '@/types/database';
@@ -16,7 +32,13 @@ export type ReproducaoQuery = {
   coverageEnd?: string;
 };
 
-type LocalEvento = EventoReproducao;
+type LocalEvento = EventoReproducao & {
+  syncStatus?: 'pending' | 'processing' | 'error';
+  syncError?: string;
+};
+
+/** Lançamento feito sem conexão, aguardando envio pela fila de sincronização. */
+type ReproducaoOutboxPayload = { id: string; item: ReproducaoInput };
 
 const PAGE_SIZE = 10;
 const PREFETCH_BATCH_SIZE = 500;
@@ -26,6 +48,10 @@ const firstPageSnapshotKey = (userId: string) => `${ENTITY}:first-page:${userId}
 const recentWindowSnapshotKey = (userId: string) => `${RECENT_WINDOW_ENTITY}:snapshot:${userId}`;
 const localRecordKey = (userId: string, id: string) => `${ENTITY}:${userId}:${id}`;
 const recentWindowRecordKey = (userId: string, id: string) => `${RECENT_WINDOW_ENTITY}:${userId}:${id}`;
+// Lançamentos criados sem conexão ficam em uma entidade própria (não alteram o snapshot da
+// janela baixada) e são mesclados na leitura offline enquanto aguardam envio.
+const PENDING_ENTITY = 'evento_reproducao:pendente';
+const pendingRecordKey = (userId: string, id: string) => `${PENDING_ENTITY}:${userId}:${id}`;
 const isBrowserOnline = (): boolean => (
   (typeof navigator === 'undefined' || navigator.onLine)
   && useConnectivityStore.getState().status !== 'offline'
@@ -407,10 +433,11 @@ const readRecentWindow = async (
   userId: string,
   filters?: ReproducaoReportFilters,
 ): Promise<ReproducaoQuery> => {
-  const [records, snapshot, animalRecords] = await Promise.all([
+  const [records, snapshot, animalRecords, pendingRecords] = await Promise.all([
     listOfflineRecords<LocalEvento>({ userId, entity: RECENT_WINDOW_ENTITY }),
     getOfflineSnapshot<{ count: number }>(recentWindowSnapshotKey(userId)),
     listOfflineRecords<Animal>({ userId, entity: 'animal' }),
+    listOfflineRecords<LocalEvento>({ userId, entity: PENDING_ENTITY }),
   ]);
   const animalCategories = new Map(animalRecords.map((record) => [record.entityId, record.data.categoria]));
   const coverage = {
@@ -451,8 +478,12 @@ const readRecentWindow = async (
   }
 
   const normalizedSearch = sanitizeReportSearch(filters?.search);
-  const data = records
-    .map((record) => record.data)
+  // Os lançamentos feitos sem conexão aparecem na lista offline enquanto aguardam envio.
+  const eventosLocais = [
+    ...records.map((record) => record.data),
+    ...pendingRecords.map((record) => record.data),
+  ].filter((evento, index, lista) => lista.findIndex((candidato) => candidato.id === evento.id) === index);
+  const data = eventosLocais
     .filter((evento) => {
       const brinco = evento.brinco_matriz;
       const touro = typeof evento.dados_protocolo?.touro === 'string'
@@ -513,6 +544,261 @@ const toReportParams = (filters?: ReproducaoReportFilters) => ({
 const toDateInput = (date: Date): string => (
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 );
+
+// ---------------------------------------------------------------------------
+// Lançamento sem conexão: valida pelo cadastro em cache e enfileira o envio.
+// ---------------------------------------------------------------------------
+
+const readLocalAnimais = async (userId: string): Promise<Animal[]> => (
+  (await listOfflineRecords<Animal>({ userId, entity: 'animal' })).map((record) => record.data)
+);
+
+const validarMatrizLocal = (animal: Animal, allowInactive: boolean): void => {
+  if (animal.sexo !== 'F') {
+    throw new DomainValidationError('O evento reprodutivo deve estar vinculado a uma matriz/vaca cadastrada.');
+  }
+  if (animal.status !== 'ativo' && !allowInactive) {
+    throw new DomainValidationError('A matriz selecionada não está ativa. Selecione um animal ativo cadastrado.');
+  }
+};
+
+const resolveAnimalReferenceLocal = (
+  animais: readonly Animal[],
+  item: Pick<EventoReproducao, 'animal_id' | 'brinco_matriz'>,
+  allowInactive = false,
+): { id: string; brinco: string } => {
+  const brinco = item.brinco_matriz.trim();
+  const animalId = typeof item.animal_id === 'string' ? item.animal_id.trim() : '';
+  if (animalId) {
+    const animal = animais.find((candidate) => candidate.id === animalId);
+    if (!animal) {
+      throw new DomainValidationError('O animal selecionado não está no cache offline. Conecte-se uma vez para baixar o cadastro antes de lançar.');
+    }
+    validarMatrizLocal(animal, allowInactive);
+    if (brinco && !isSameSearchText(animal.brinco, brinco)) {
+      throw new DomainValidationError('O brinco informado não corresponde ao animal selecionado. Selecione o animal cadastrado correto.');
+    }
+    return { id: animal.id, brinco: animal.brinco };
+  }
+  if (!brinco) throw new DomainValidationError('Informe o brinco de um animal cadastrado antes de salvar.');
+  return resolveActiveAnimalByBrincoLocal(animais, brinco, 'matriz');
+};
+
+const resolveActiveAnimalByBrincoLocal = (
+  animais: readonly Animal[],
+  brinco: string,
+  label: string,
+): { id: string; brinco: string } => {
+  const encontrados = animais.filter((animal) => animal.status === 'ativo' && isSameSearchText(animal.brinco, brinco));
+  if (!encontrados.length) {
+    throw new DomainValidationError(`O animal com brinco "${brinco}" não está cadastrado como ativo no cache offline. Cadastre o animal primeiro.`);
+  }
+  if (encontrados.length > 1) {
+    throw new DomainValidationError(`Há mais de um animal ativo com o brinco "${brinco}". Corrija o cadastro antes de salvar.`);
+  }
+  if (encontrados[0].sexo !== 'F') {
+    throw new DomainValidationError(`O brinco informado não pertence a uma ${label} cadastrada.`);
+  }
+  return { id: encontrados[0].id, brinco: encontrados[0].brinco };
+};
+
+const normalizeEventInputLocal = async (
+  userId: string,
+  item: ReproducaoInput,
+  allowInactive = false,
+): Promise<ReproducaoInput> => {
+  const dados = item.dados_protocolo ?? {};
+  const dias = dados.dias_gestacao_previsao;
+  const baseDate = dados.d10 || dados.d0 || item.data_principal;
+  const itemWithPrediction = item.tipo_protocolo === 'iatf' && !item.previsao_parto
+    ? { ...item, previsao_parto: calcularPrevisaoParto(baseDate, dias) }
+    : item;
+  validateReproducaoFields(itemWithPrediction);
+  const animais = await readLocalAnimais(userId);
+  const animal = resolveAnimalReferenceLocal(animais, itemWithPrediction, allowInactive);
+  const normalizedDados = {
+    ...dados,
+    touro: dados.touro?.trim(),
+    tipo_semen: dados.tipo_semen?.trim(),
+    condicao_corporal: dados.condicao_corporal?.trim(),
+    doadora: dados.doadora?.trim(),
+    tipo_embriao: dados.tipo_embriao?.trim(),
+    receptora: dados.receptora?.trim(),
+    observacoes: dados.observacoes?.trim(),
+  };
+  if (itemWithPrediction.tipo_protocolo === 'tetf') {
+    const receptora = resolveAnimalReferenceLocal(
+      animais,
+      { animal_id: animal.id, brinco_matriz: normalizedDados.receptora ?? '' },
+      allowInactive,
+    );
+    if (receptora.id !== animal.id) throw new DomainValidationError('A receptora informada não corresponde ao animal selecionado.');
+    normalizedDados.receptora = receptora.brinco;
+    normalizedDados.doadora = resolveActiveAnimalByBrincoLocal(animais, normalizedDados.doadora ?? '', 'doadora').brinco;
+  }
+  return {
+    ...itemWithPrediction,
+    animal_id: animal.id,
+    brinco_matriz: animal.brinco,
+    dados_protocolo: normalizedDados,
+  };
+};
+
+const ensureNoLogicalDuplicateLocal = async (userId: string, items: ReproducaoInput[]): Promise<void> => {
+  const keys = new Set<string>();
+  for (const item of items) {
+    const key = `${item.animal_id}|${item.tipo_protocolo}|${item.data_principal}`;
+    if (keys.has(key)) throw new DomainValidationError('A lista contém o mesmo animal mais de uma vez para o mesmo protocolo e data.');
+    keys.add(key);
+  }
+  if (!items.length) return;
+  const [pendentes, janela] = await Promise.all([
+    listOfflineRecords<LocalEvento>({ userId, entity: PENDING_ENTITY }),
+    listOfflineRecords<LocalEvento>({ userId, entity: RECENT_WINDOW_ENTITY }),
+  ]);
+  const existentes = [...pendentes, ...janela].map((record) => record.data);
+  const conflito = existentes.some((evento) => items.some((item) => (
+    evento.animal_id === item.animal_id
+    && evento.tipo_protocolo === item.tipo_protocolo
+    && evento.data_principal === item.data_principal
+  )));
+  if (conflito) throw new DomainValidationError('Já existe um lançamento para este animal, protocolo e data. A duplicidade não foi criada.');
+};
+
+const calcularPrevisaoDoItem = (item: ReproducaoInput): string => {
+  const previsao = item.previsao_parto ?? '';
+  if (item.tipo_protocolo !== 'iatf' || item.resultado_dg !== 'cheia' || previsao) return previsao;
+  const baseDate = item.dados_protocolo?.d10 || item.dados_protocolo?.d0 || item.data_principal;
+  return calcularPrevisaoParto(baseDate);
+};
+
+const createEventosOffline = async (userId: string, items: ReproducaoInput[]): Promise<EventoReproducao[]> => {
+  if (!items.length) throw new DomainValidationError('Selecione ao menos uma matriz para registrar o lançamento.');
+  const normalized: ReproducaoInput[] = [];
+  for (const item of items) normalized.push(await normalizeEventInputLocal(userId, item));
+  await ensureNoLogicalDuplicateLocal(userId, normalized);
+  const now = new Date().toISOString();
+  const criados: EventoReproducao[] = [];
+  for (const item of normalized) {
+    const id = `rep-${crypto.randomUUID()}`;
+    const previsaoParto = calcularPrevisaoDoItem(item);
+    const evento: LocalEvento = {
+      ...item,
+      id,
+      previsao_parto: previsaoParto || undefined,
+      status_sincronizacao: false,
+      createdAt: now,
+      syncStatus: 'pending',
+    };
+    await saveOfflineRecordAndEnqueue(
+      { key: pendingRecordKey(userId, id), userId, entity: PENDING_ENTITY, entityId: id, data: evento, updatedAt: now },
+      { userId, entity: ENTITY, operation: 'create', payload: { id, item } satisfies ReproducaoOutboxPayload },
+    );
+    criados.push(evento);
+  }
+  return criados;
+};
+
+const setPendingStatus = async (
+  userId: string,
+  id: string,
+  status: NonNullable<LocalEvento['syncStatus']>,
+  error?: string,
+): Promise<void> => {
+  const record = await getOfflineRecord<LocalEvento>(pendingRecordKey(userId, id));
+  if (!record || record.userId !== userId || record.entity !== PENDING_ENTITY) return;
+  await saveOfflineRecord({
+    ...record,
+    data: { ...record.data, syncStatus: status, syncError: error },
+    updatedAt: new Date().toISOString(),
+  });
+};
+
+const remoteCreateEvento = async (payload: ReproducaoOutboxPayload): Promise<EventoReproducao> => {
+  const { data, error } = await supabase
+    .from('eventos_reproducao')
+    .insert(buildEventoPayload(payload.item, payload.id, calcularPrevisaoDoItem(payload.item)))
+    .select('*')
+    .single();
+  if (error) {
+    // Reenvio de uma fila antiga: se o evento já está no servidor, o envio está concluído.
+    const existente = await supabase.from('eventos_reproducao').select('*').eq('id', payload.id).maybeSingle();
+    if (existente.error) throw existente.error;
+    if (!existente.data) throw error;
+    return toEvento(existente.data as unknown as ReproducaoDbRow);
+  }
+  return toEvento(data as unknown as ReproducaoDbRow);
+};
+
+let activeReproducaoSync: { userId: string; promise: Promise<void> } | null = null;
+let reproducaoRetryTimer: { userId: string; timeoutId: ReturnType<typeof setTimeout> } | null = null;
+const cancelReproducaoRetry = () => {
+  if (reproducaoRetryTimer) {
+    clearTimeout(reproducaoRetryTimer.timeoutId);
+    reproducaoRetryTimer = null;
+  }
+};
+const scheduleReproducaoRetry = (userId: string, nextRetryAt: string) => {
+  cancelReproducaoRetry();
+  const timeoutId = setTimeout(() => {
+    reproducaoRetryTimer = null;
+    if (isBrowserOnline()) void syncReproducao(userId).catch(() => undefined);
+  }, Math.max(0, new Date(nextRetryAt).getTime() - Date.now()));
+  reproducaoRetryTimer = { userId, timeoutId };
+};
+useConnectivityStore.subscribe((state) => {
+  if (state.status === 'offline') {
+    cancelReproducaoRetry();
+    return;
+  }
+  // Voltou a conexão: envia o que ficou na fila.
+  if (state.status === 'online') void syncReproducao().catch(() => undefined);
+});
+
+/** Envia os lançamentos reprodutivos criados sem conexão. */
+export const syncReproducao = async (requestedUserId?: string): Promise<void> => {
+  const userId = requestedUserId ?? await getCurrentUserId();
+  if (!userId || !isBrowserOnline() || (await getCurrentUserId()) !== userId) return;
+  if (activeReproducaoSync) return activeReproducaoSync.promise;
+
+  let promise: Promise<void>;
+  promise = (async () => {
+    const operations = await listOutboxOperations<ReproducaoOutboxPayload>({ userId, entity: ENTITY });
+    if (operations.length === 0) return;
+    useConnectivityStore.getState().setSyncing();
+    let retryAt: string | null = null;
+    for (const operation of operations as Array<OutboxOperation<ReproducaoOutboxPayload>>) {
+      if ((await getCurrentUserId()) !== userId) return;
+      if (operation.nextRetryAt && operation.nextRetryAt > new Date().toISOString()) {
+        if (!retryAt || operation.nextRetryAt < retryAt) retryAt = operation.nextRetryAt;
+        continue;
+      }
+      try {
+        await markOutboxOperationProcessing(operation.id);
+        await setPendingStatus(userId, operation.payload.id, 'processing');
+        const created = await remoteCreateEvento(operation.payload);
+        await syncAffectedMatrizes([created.animal_id], await fetchEventos());
+        await deleteOfflineRecord(pendingRecordKey(userId, operation.payload.id));
+        await deleteOutboxOperation(operation.id);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Falha ao sincronizar o lançamento reprodutivo';
+        const failed = await markOutboxOperationFailed(operation.id, message, new Date(Date.now() + 5000).toISOString());
+        const failedRetryAt = failed?.nextRetryAt ?? null;
+        if (failedRetryAt && (!retryAt || failedRetryAt < retryAt)) retryAt = failedRetryAt;
+        await setPendingStatus(userId, operation.payload.id, 'error', message);
+        if (!isNetworkError(error)) useConnectivityStore.getState().setError(message);
+        continue;
+      }
+    }
+    if (retryAt) scheduleReproducaoRetry(userId, retryAt);
+    useConnectivityStore.getState().resolveAfterSync();
+  })().finally(() => {
+    if (activeReproducaoSync?.promise === promise) activeReproducaoSync = null;
+  });
+
+  activeReproducaoSync = { userId, promise };
+  return promise;
+};
 
 export const reproducaoService = {
   getReportSummary: async (filters?: ReproducaoReportFilters): Promise<ReproducaoReportSummary> => {
@@ -716,35 +1002,51 @@ export const reproducaoService = {
   },
 
   create: async (item: ReproducaoInput): Promise<EventoReproducao> => {
-    if (!isBrowserOnline()) throw new Error('Ação indisponível offline.');
-    const normalized = await normalizeEventInput(item);
-    await ensureNoLogicalDuplicate([normalized]);
-    let previsaoParto = normalized.previsao_parto ?? '';
-    if (normalized.tipo_protocolo === 'iatf' && normalized.resultado_dg === 'cheia' && !previsaoParto) {
-      const baseDate = normalized.dados_protocolo?.d10 || normalized.dados_protocolo?.d0 || normalized.data_principal;
-      previsaoParto = calcularPrevisaoParto(baseDate);
-    }
-    const payload = buildEventoPayload(normalized, `rep-${crypto.randomUUID()}`, previsaoParto);
-    const { data, error } = await supabase.from('eventos_reproducao').insert(payload).select('*').single();
-    if (error) throw error;
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Sua sessão expirou. Entre novamente.');
+    if (!isBrowserOnline()) return (await createEventosOffline(userId, [item]))[0];
+    try {
+      const normalized = await normalizeEventInput(item);
+      await ensureNoLogicalDuplicate([normalized]);
+      let previsaoParto = normalized.previsao_parto ?? '';
+      if (normalized.tipo_protocolo === 'iatf' && normalized.resultado_dg === 'cheia' && !previsaoParto) {
+        const baseDate = normalized.dados_protocolo?.d10 || normalized.dados_protocolo?.d0 || normalized.data_principal;
+        previsaoParto = calcularPrevisaoParto(baseDate);
+      }
+      const payload = buildEventoPayload(normalized, `rep-${crypto.randomUUID()}`, previsaoParto);
+      const { data, error } = await supabase.from('eventos_reproducao').insert(payload).select('*').single();
+      if (error) throw error;
 
-    const created = toEvento(data as unknown as ReproducaoDbRow);
-    await syncAffectedMatrizes([created.animal_id], await fetchEventos());
-    return created;
+      const created = toEvento(data as unknown as ReproducaoDbRow);
+      await syncAffectedMatrizes([created.animal_id], await fetchEventos());
+      return created;
+    } catch (error) {
+      // A conexão pode cair no meio do envio: o lançamento entra na fila em vez de se perder.
+      if (isNetworkError(error)) return (await createEventosOffline(userId, [item]))[0];
+      throw error;
+    }
   },
 
   createBatch: async (items: ReproducaoInput[]): Promise<EventoReproducao[]> => {
-    if (!isBrowserOnline()) throw new Error('Ação indisponível offline.');
     if (!items.length) throw new DomainValidationError('Selecione ao menos uma matriz para registrar o lançamento.');
-    const normalized = await Promise.all(items.map((item) => normalizeEventInput(item)));
-    await ensureNoLogicalDuplicate(normalized);
-    const payload = normalized.map((item) => buildEventoPayload(item, `rep-${crypto.randomUUID()}`, item.previsao_parto ?? ''));
-    const { data, error } = await supabase.from('eventos_reproducao').insert(payload).select('*');
-    if (error) throw error;
-    const created = ((data ?? []) as unknown as ReproducaoDbRow[]).map(toEvento);
-    if (created.length !== payload.length) throw new Error('O banco não confirmou todos os lançamentos.');
-    await syncAffectedMatrizes(created.map((evento) => evento.animal_id), await fetchEventos());
-    return created;
+    const userId = await getCurrentUserId();
+    if (!userId) throw new Error('Sua sessão expirou. Entre novamente.');
+    if (!isBrowserOnline()) return createEventosOffline(userId, items);
+    try {
+      const normalized = await Promise.all(items.map((item) => normalizeEventInput(item)));
+      await ensureNoLogicalDuplicate(normalized);
+      const payload = normalized.map((item) => buildEventoPayload(item, `rep-${crypto.randomUUID()}`, item.previsao_parto ?? ''));
+      const { data, error } = await supabase.from('eventos_reproducao').insert(payload).select('*');
+      if (error) throw error;
+      const created = ((data ?? []) as unknown as ReproducaoDbRow[]).map(toEvento);
+      if (created.length !== payload.length) throw new Error('O banco não confirmou todos os lançamentos.');
+      await syncAffectedMatrizes(created.map((evento) => evento.animal_id), await fetchEventos());
+      return created;
+    } catch (error) {
+      // A conexão pode cair no meio do envio: os lançamentos entram na fila.
+      if (isNetworkError(error)) return createEventosOffline(userId, items);
+      throw error;
+    }
   },
 
   update: async (id: string, updates: Partial<EventoReproducao>): Promise<EventoReproducao> => {

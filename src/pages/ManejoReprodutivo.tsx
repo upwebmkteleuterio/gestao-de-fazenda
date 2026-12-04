@@ -127,14 +127,18 @@ export const ManejoReprodutivoPage: React.FC = () => {
   return (
     <div className="space-y-6 animate-fade-in pb-12">
       {/* Header com ações principais */}
-      <ReprodutivoHeader onNovoRegistro={handleOpenCreate} novoRegistroDisabled={offline} />
+      {/* Lançamentos continuam liberados sem conexão: ficam na fila de sincronização. */}
+      <ReprodutivoHeader onNovoRegistro={handleOpenCreate} novoRegistroDisabled={false} />
 
       {offline && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200" role="status">
           <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div>
             <p className="font-semibold">
-              {source === 'local' && !isOffline ? 'Exibindo dados baixados (somente leitura).' : 'Histórico reprodutivo offline (somente leitura).'}
+              {source === 'local' && !isOffline ? 'Exibindo dados baixados.' : 'Histórico reprodutivo offline.'}
+            </p>
+            <p className="mt-0.5 text-xs">
+              Novos lançamentos continuam liberados: ficam salvos no aparelho e são enviados quando a conexão voltar.
             </p>
             {coverageStart && coverageEnd ? (
               <p className="mt-0.5 text-xs">
@@ -231,7 +235,7 @@ export const ManejoReprodutivoPage: React.FC = () => {
         calcularPrevisaoParto={calcularPrevisaoParto}
         setModalOpen={setModalOpen}
         setEventoToDelete={setEventoToDelete}
-        mutationsDisabled={offline}
+        mutationsDisabled={offline && slideMode !== 'create'}
       />
 
       {/* Modal de Confirmação de Exclusão */}

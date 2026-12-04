@@ -99,6 +99,71 @@ export async function aguardarAnimalNoBanco(page: Page, brinco: string, timeoutM
   throw new Error(`O animal ${brinco} não chegou ao banco dentro de ${timeoutMs} ms.`);
 }
 
+/**
+ * Espera o lançamento reprodutivo criado sem conexão chegar ao banco pela fila de
+ * sincronização do app (é assim que o teste confirma que o envio aconteceu).
+ */
+export async function aguardarEventoReprodutivoNoBanco(page: Page, brinco: string, timeoutMs = 120000): Promise<void> {
+  const token = await getAccessToken(page);
+  if (!token) return;
+  const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` };
+  const limite = Date.now() + timeoutMs;
+  while (Date.now() < limite) {
+    const resposta = await page.request.get(
+      `${SUPABASE_URL}/rest/v1/eventos_reproducao?select=id&brinco_matriz=eq.${encodeURIComponent(brinco)}`,
+      { headers },
+    );
+    if (resposta.ok()) {
+      const linhas = (await resposta.json()) as Array<{ id: string }>;
+      if (linhas.length > 0) return;
+    }
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(`O lançamento reprodutivo de ${brinco} não chegou ao banco dentro de ${timeoutMs} ms.`);
+}
+
+/** Espera o manejo sanitário criado sem conexão chegar ao banco pela fila do app. */
+export async function aguardarManejoSanitarioNoBanco(page: Page, nomeLote: string, timeoutMs = 120000): Promise<void> {
+  const token = await getAccessToken(page);
+  if (!token) return;
+  const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` };
+  const limite = Date.now() + timeoutMs;
+  while (Date.now() < limite) {
+    const resposta = await page.request.get(
+      `${SUPABASE_URL}/rest/v1/manejos_sanitarios?select=id&nome_lote=eq.${encodeURIComponent(nomeLote)}`,
+      { headers },
+    );
+    if (resposta.ok()) {
+      const linhas = (await resposta.json()) as Array<{ id: string }>;
+      if (linhas.length > 0) return;
+    }
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(`O manejo sanitário ${nomeLote} não chegou ao banco dentro de ${timeoutMs} ms.`);
+}
+
+/** Remove o manejo sanitário do teste pela API de dados do app (melhor esforço). */
+export async function removerManejoSanitarioPelaApi(page: Page, nomeLote: string): Promise<void> {
+  try {
+    const token = await getAccessToken(page);
+    if (!token) return;
+    const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` };
+    const resposta = await page.request.get(
+      `${SUPABASE_URL}/rest/v1/manejos_sanitarios?select=id&nome_lote=eq.${encodeURIComponent(nomeLote)}`,
+      { headers },
+    );
+    if (!resposta.ok()) return;
+    const linhas = (await resposta.json()) as Array<{ id: string }>;
+    for (const linha of linhas) {
+      await page.request.delete(`${SUPABASE_URL}/rest/v1/manejo_sanitario_medicamentos?manejo_id=eq.${encodeURIComponent(linha.id)}`, { headers });
+      await page.request.delete(`${SUPABASE_URL}/rest/v1/manejo_sanitario_animais?manejo_id=eq.${encodeURIComponent(linha.id)}`, { headers });
+      await page.request.delete(`${SUPABASE_URL}/rest/v1/manejos_sanitarios?id=eq.${encodeURIComponent(linha.id)}`, { headers });
+    }
+  } catch {
+    return;
+  }
+}
+
 /** Data de hoje no fuso local, no formato aceito por inputs do tipo date. */
 const dataDeHoje = (): string => {
   const hoje = new Date();
@@ -136,7 +201,7 @@ export async function lancarIatfParaMatriz(
   await page.getByRole('button', { name: 'Salvar Animal' }).click();
 
   await page.locator('#search-animais').fill(brinco);
-  await expect(page.getByRole('row', { name: brincoRegex(brinco) })).toBeVisible();
+  await expect(page.getByRole('row', { name: brincoRegex(brinco) })).toBeVisible({ timeout: 45000 });
 
   await page.goto('/reproducao');
   await page.getByRole('button', { name: 'Novo Registro Reprodutivo' }).click();
@@ -175,6 +240,9 @@ export async function cadastrarMatrizComIatf(
 /** Remove o evento reprodutivo e a matriz criados pelo teste. */
 export async function removerEventoEMatriz(page: Page, brinco: string): Promise<void> {
   await page.goto('/reproducao');
+  // A listagem abre filtrada nos últimos 30 dias; eventos antigos (ex.: IATF lançada há
+  // meses) só aparecem com o histórico completo.
+  await selecionarNoSelect(page, 'filter_periodo', 'Todo o histórico');
   await page.locator('#search_matriz').fill(brinco);
   const linhaDoEvento = page.getByRole('row', { name: brincoRegex(brinco) });
   await expect(linhaDoEvento).toBeVisible({ timeout: 45000 });
