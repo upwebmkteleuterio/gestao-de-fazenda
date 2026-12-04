@@ -1,5 +1,6 @@
 import React from 'react';
 import { Search } from 'lucide-react';
+import type { Animal } from '@/types/database';
 import { Card } from '@/components/Card';
 import { Input } from '@/components/Input';
 import { Tabs } from '@/components/Tabs';
@@ -107,6 +108,51 @@ export const AnimaisPage: React.FC = () => {
     showToast,
   } = useAnimalForm(todosAnimais);
 
+  const [animalHistory, setAnimalHistory] = React.useState<Animal[]>([]);
+
+  const openAnimalFromList = (animal: Animal) => {
+    setAnimalHistory([]);
+    handleOpenView(animal);
+  };
+
+  const openChildAnimal = (animal: Animal) => {
+    if (slideMode === 'view' && selectedAnimal) {
+      setAnimalHistory((history) => [...history, selectedAnimal]);
+    }
+    handleOpenView(animal);
+  };
+
+  const openCreateAnimal = () => {
+    setAnimalHistory([]);
+    handleOpenCreate();
+  };
+
+  const createChildAnimal = (motherId: string) => {
+    setAnimalHistory([]);
+    handleCreateFilho(motherId);
+  };
+
+  const handleAnimalAction = (action: 'edit' | 'delete' | 'view', animal: Animal) => {
+    setAnimalHistory([]);
+    handleActionClick(action, animal);
+  };
+
+  const handleBackToPreviousAnimal = () => {
+    const previousAnimal = animalHistory[animalHistory.length - 1];
+    if (!previousAnimal) return;
+    setAnimalHistory((history) => history.slice(0, -1));
+    handleOpenView(previousAnimal);
+  };
+
+  const handleCloseAnimalPanel = () => {
+    if (slideMode === 'view' && animalHistory.length > 0) {
+      handleBackToPreviousAnimal();
+      return;
+    }
+    setAnimalHistory([]);
+    setSlideOpen(false);
+  };
+
   return (
     <div className="space-y-6 animate-fade-in pb-12">
       {/* Cabeçalho com estatísticas e botões de ação */}
@@ -114,7 +160,7 @@ export const AnimaisPage: React.FC = () => {
         selectedCount={selectedAnimalIds.length}
         onCriarLote={handleCriarLoteComSelecionados}
         onExportar={handleExportRelatorio}
-        onCadastrar={() => handleOpenCreate()}
+        onCadastrar={openCreateAnimal}
         isOffline={isOffline}
       />
 
@@ -184,8 +230,8 @@ export const AnimaisPage: React.FC = () => {
                 if (selectedAnimalIds.length === animais.length) clearSelectedAnimals();
                 else selectAllAnimals(animais.map((a) => a.id));
               }}
-              onRowClick={handleOpenView}
-              onAction={handleActionClick}
+              onRowClick={openAnimalFromList}
+              onAction={handleAnimalAction}
             />
           </>
         ) : (
@@ -198,8 +244,8 @@ export const AnimaisPage: React.FC = () => {
                 data_descarte: new Date().toISOString().split('T')[0],
               });
             }}
-            onRowClick={handleOpenView}
-            onAction={handleActionClick}
+            onRowClick={openAnimalFromList}
+            onAction={handleAnimalAction}
           />
         )}
       </Card>
@@ -221,10 +267,13 @@ export const AnimaisPage: React.FC = () => {
           setSlideOpen(false);
           handleOpenLoteView(lote);
         }}
-        handleCreateFilho={handleCreateFilho}
-        handleOpenChild={handleOpenView}
+        handleCreateFilho={createChildAnimal}
+        handleOpenChild={openChildAnimal}
+        previousAnimal={animalHistory[animalHistory.length - 1]}
+        onBackToPreviousAnimal={handleBackToPreviousAnimal}
         slideOpen={slideOpen}
         setSlideOpen={setSlideOpen}
+        onClosePanel={handleCloseAnimalPanel}
         slideMode={slideMode}
         setSlideMode={setSlideMode}
         selectedAnimal={selectedAnimal}

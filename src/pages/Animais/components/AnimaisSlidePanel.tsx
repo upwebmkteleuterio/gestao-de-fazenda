@@ -32,6 +32,7 @@ import {
     X,
     Edit,
     ExternalLink,
+    ArrowLeft,
 } from "lucide-react";
 
 import { MontaNaturalIcon } from "../../../components/MontaNaturalIcon";
@@ -88,6 +89,9 @@ interface AnimaisSlidePanelProps {
     handleOpenLote: (lote: Lote) => void;
     handleCreateFilho?: (maeId: string) => void;
     handleOpenChild?: (animal: Animal) => void;
+    previousAnimal?: Animal;
+    onBackToPreviousAnimal?: () => void;
+    onClosePanel?: () => void;
 }
 
 export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
@@ -118,7 +122,10 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
         lotes = [],
         handleOpenLote,
         handleCreateFilho,
-        handleOpenChild
+        handleOpenChild,
+        previousAnimal,
+        onBackToPreviousAnimal,
+        onClosePanel
     }
 ) => {
     const [idadeMode, setIdadeMode] = React.useState<"data" | "meses">("data");
@@ -154,8 +161,10 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
             <SlidePanel
                 isOpen={slideOpen}
                 onClose={() => {
-                    if (!isSaving)
-                        setSlideOpen(false);
+                    if (!isSaving) {
+                        if (onClosePanel) onClosePanel();
+                        else setSlideOpen(false);
+                    }
                 }}
                 title={slideMode === "create" ? "Cadastrar Novo Animal" : slideMode === "edit" ? `Editar Animal [${formData.brinco}]` : `Ficha do Animal [${formData.brinco}]`}
                 subtitle={slideMode === "view" ? "Visualização somente leitura para segurança" : "Preencha os dados do formulário"}
@@ -169,6 +178,17 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                                 </Button>)}>
                 {}
                 {slideMode === "view" && selectedAnimal ? (<div className="space-y-6">
+                    {previousAnimal && onBackToPreviousAnimal && (
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            icon={ArrowLeft}
+                            onClick={onBackToPreviousAnimal}
+                            className="w-full justify-start"
+                        >
+                            Voltar para a ficha do animal anterior #{previousAnimal.brinco}
+                        </Button>
+                    )}
                     <AnimalAvatar tipo={selectedAnimal.tipo_animal} />
                     <div
                         className="bg-emerald-50/70 dark:bg-emerald-950/40 p-4 rounded-xl border border-emerald-100 dark:border-emerald-800/50 flex justify-between items-center">

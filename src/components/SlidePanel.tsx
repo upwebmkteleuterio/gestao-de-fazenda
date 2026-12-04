@@ -63,6 +63,7 @@ export const SlidePanel: React.FC<SlidePanelProps> = ({
     <div className="fixed inset-0 z-[9999] overflow-hidden">
       {/* Dark Backdrop */}
       <div
+        data-testid="slide-panel-backdrop"
         className={`fixed inset-0 bg-gray-900/60 dark:bg-black/75 backdrop-blur-xs transition-opacity duration-200 ease-out ${
           isVisible ? 'opacity-100' : 'opacity-0'
         }`}

@@ -24,15 +24,9 @@ export const brincoRegex = (brinco: string): RegExp => {
 const SUPABASE_URL = 'https://zipoizwadfyatilohcon.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_WwsF1dYAe_cLVN0S1d3fOg_JXmi3adz';
 
-/**
- * Rede de segurança da limpeza. A exclusão de animal feita pela tela é enfileirada para
- * sincronizar depois; se o navegador do teste fechar antes disso, o registro continua no
- * banco. Aqui a remoção é confirmada pela própria API de dados do app, com a sessão do
- * usuário do teste. É melhor esforço: nunca faz o teste falhar.
- */
-export async function removerAnimalPelaApi(page: Page, brinco: string): Promise<void> {
-  try {
-    const token = await page.evaluate(() => {
+/** Lê o token da sessão do usuário do teste direto do armazenamento do navegador. */
+async function getAccessToken(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
       const armazenamento = (globalThis as unknown as {
         localStorage?: { length: number; key: (i: number) => string | null; getItem: (k: string) => string | null };
       }).localStorage;
@@ -50,7 +44,18 @@ export async function removerAnimalPelaApi(page: Page, brinco: string): Promise<
         }
       }
       return null;
-    });
+  });
+}
+
+/**
+ * Rede de segurança da limpeza. A exclusão de animal feita pela tela é enfileirada para
+ * sincronizar depois; se o navegador do teste fechar antes disso, o registro continua no
+ * banco. Aqui a remoção é confirmada pela própria API de dados do app, com a sessão do
+ * usuário do teste. É melhor esforço: nunca faz o teste falhar.
+ */
+export async function removerAnimalPelaApi(page: Page, brinco: string): Promise<void> {
+  try {
+    const token = await getAccessToken(page);
     if (!token) return;
 
     const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` };
@@ -67,6 +72,31 @@ export async function removerAnimalPelaApi(page: Page, brinco: string): Promise<
   } catch {
     return;
   }
+}
+
+/**
+ * O cadastro de animal é salvo primeiro no aparelho e enviado depois pela fila de
+ * sincronização. Consultas remotas (buscar mãe, validar animais de um lote) só enxergam o
+ * animal depois desse envio, então os testes precisam esperar ele chegar ao banco.
+ */
+export async function aguardarAnimalNoBanco(page: Page, brinco: string, timeoutMs = 90000): Promise<void> {
+  const token = await getAccessToken(page);
+  if (!token) return;
+  const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` };
+  const brincoBusca = brinco.replace(/\s+/g, '').toUpperCase();
+  const limite = Date.now() + timeoutMs;
+  while (Date.now() < limite) {
+    const resposta = await page.request.get(
+      `${SUPABASE_URL}/rest/v1/animais?select=id&brinco_busca=eq.${encodeURIComponent(brincoBusca)}`,
+      { headers },
+    );
+    if (resposta.ok()) {
+      const linhas = (await resposta.json()) as Array<{ id: string }>;
+      if (linhas.length > 0) return;
+    }
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(`O animal ${brinco} não chegou ao banco dentro de ${timeoutMs} ms.`);
 }
 
 /** Data de hoje no fuso local, no formato aceito por inputs do tipo date. */

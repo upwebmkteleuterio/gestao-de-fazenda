@@ -24,6 +24,7 @@ import {
     Info,
     WifiOff,
     X,
+    Pencil,
 } from "lucide-react";
 
 import { EmptyState } from "../../components/EmptyState";
@@ -107,6 +108,9 @@ export const Lotes: React.FC = () => {
     const [loteToMove, setLoteToMove] = useState<Lote | null>(null);
     const [targetPastoId, setTargetPastoId] = useState<string>("");
     const [isMoving, setIsMoving] = useState(false);
+    const [renameModalOpen, setRenameModalOpen] = useState(false);
+    const [loteToRename, setLoteToRename] = useState<Lote | null>(null);
+    const [renamedLoteName, setRenamedLoteName] = useState("");
     const [createModalOpen, setCreateModalOpen] = useState(false);
     const [novoLoteNome, setNovoLoteNome] = useState("");
     const [novoLotePastoId, setNovoLotePastoId] = useState("");
@@ -199,6 +203,35 @@ export const Lotes: React.FC = () => {
     const handleDeleteLote = (lote: Lote) => {
         setLoteToDelete(lote);
         setDeleteModalOpen(true);
+    };
+
+    const handleOpenRename = (lote: Lote) => {
+        setLoteToRename(lote);
+        setRenamedLoteName(lote.nome);
+        setRenameModalOpen(true);
+    };
+
+    const confirmRename = async () => {
+        if (!loteToRename || isUpdating) return;
+        const nome = renamedLoteName.trim();
+        if (!nome) {
+            showToast("Informe o nome do lote.", "error");
+            return;
+        }
+        if (nome.length > MAX_DOMAIN_TEXT_LENGTH) {
+            showToast(`O nome do lote deve ter no máximo ${MAX_DOMAIN_TEXT_LENGTH} caracteres.`, "error");
+            return;
+        }
+
+        try {
+            const loteAtualizado = await updateLote({ id: loteToRename.id, updates: { nome } });
+            if (selectedLote?.id === loteAtualizado.id) setSelectedLote(loteAtualizado);
+            showToast(`Lote "${nome}" atualizado com sucesso!`, "success");
+            setRenameModalOpen(false);
+            setLoteToRename(null);
+        } catch (error) {
+            showToast(error instanceof Error ? error.message : "Erro ao renomear lote.", "error");
+        }
     };
 
     const confirmDelete = async () => {
@@ -441,6 +474,19 @@ export const Lotes: React.FC = () => {
 
                             render: (r: LoteRow) => (<div className="flex items-center justify-end gap-2">
                                 <button
+                                    id={`btn-renomear-lote-${r.id}`}
+                                    type="button"
+                                    onClick={e => {
+                                        e.stopPropagation();
+                                        handleOpenRename(r);
+                                    }}
+                                    disabled={isUpdating}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-gray-700 hover:text-emerald-800 bg-white hover:bg-emerald-50 dark:text-gray-300 dark:bg-gray-800 dark:hover:bg-emerald-950/40 rounded-lg border border-gray-200 dark:border-gray-700 transition-colors disabled:opacity-50"
+                                    title={`Renomear lote ${r.nome}`}
+                                    aria-label={`Renomear lote ${r.nome}`}>
+                                    <Pencil className="w-3.5 h-3.5" />Renomear
+                                </button>
+                                <button
                                     id={`btn-mudar-pasto-${r.id}`}
                                     onClick={e => {
                                         e.stopPropagation();
@@ -451,6 +497,8 @@ export const Lotes: React.FC = () => {
                                     <ArrowRightLeft className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />Mudar Pasto
                                                           </button>
                                 <button
+                                    id={`btn-excluir-lote-${r.id}`}
+                                    type="button"
                                     onClick={e => {
                                         e.stopPropagation();
                                         handleDeleteLote(r);
@@ -531,6 +579,35 @@ export const Lotes: React.FC = () => {
                 </div>
             </Modal>
             {}
+            <Modal
+                isOpen={renameModalOpen}
+                onClose={() => {
+                    if (!isUpdating) setRenameModalOpen(false);
+                }}
+                title="Renomear Lote"
+                actions={<div className="flex items-center justify-end gap-2 w-full">
+                    <Button variant="secondary" onClick={() => setRenameModalOpen(false)} disabled={isUpdating}>
+                        Cancelar
+                    </Button>
+                    <Button
+                        id="btn-confirmar-renomear-lote"
+                        variant="primary"
+                        icon={CheckCircle2}
+                        onClick={confirmRename}
+                        loading={isUpdating}
+                        disabled={!renamedLoteName.trim() || isUpdating}>
+                        Salvar Nome
+                    </Button>
+                </div>}>
+                <Input
+                    id="input-renomear-lote"
+                    label="Nome do Lote *"
+                    value={renamedLoteName}
+                    onChange={event => setRenamedLoteName(event.target.value)}
+                    maxLength={MAX_DOMAIN_TEXT_LENGTH}
+                    autoFocus
+                />
+            </Modal>
             <Modal
                 isOpen={createModalOpen}
                 onClose={() => {
