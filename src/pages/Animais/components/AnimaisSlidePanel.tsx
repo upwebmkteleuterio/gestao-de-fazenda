@@ -171,7 +171,7 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                     }
                 }}
                 title={slideMode === "create" ? "Cadastrar Novo Animal" : slideMode === "edit" ? `Editar Animal [${formData.brinco}]` : `Ficha do Animal [${formData.brinco}]`}
-                subtitle={slideMode === "view" ? "Visualização somente leitura para segurança" : "Preencha os dados do formulário"}
+                subtitle={slideMode === "view" ? undefined : "Preencha os dados do formulário"}
                 width="lg"
                 actions={slideMode !== "view" ? (<>
                     <Button variant="ghost" onClick={() => setSlideOpen(false)} disabled={isSaving}>Cancelar
@@ -391,7 +391,6 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                             <div>
                                 <h4
                                     className="text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-300">Filhos vinculados</h4>
-                                <p className="text-[11px] text-gray-500 dark:text-gray-400">Relacionamento calculado pelo ID interno em mae_id.</p>
                             </div>
                             {children.length > 0 && <Badge variant="neutral">{children.length}</Badge>}
                         </div>

@@ -118,7 +118,6 @@ export const ReprodutivoSlidePanel = ({
         title={slideMode === 'create'
           ? 'Novo Lançamento Reprodutivo'
           : `${slideMode === 'edit' ? 'Editar Registro Reprodutivo' : 'Detalhes do Registro Reprodutivo'}${formData.brinco_matriz ? ` · #${formData.brinco_matriz}` : ''}`}
-        subtitle="Inserção e atualização segmentada por protocolo reprodutivo."
         width="lg"
         actions={
           <div className="flex items-center justify-between w-full">
