@@ -1,4 +1,4 @@
-import { useState, useMemo, FormEvent, useRef } from 'react';
+import { useState, useMemo, useEffect, FormEvent, useRef } from 'react';
 import { EventoReproducao, DGToqueResultado } from '@/types/database';
 import { useAnimais } from '@/hooks/useAnimais';
 import { useLotes } from '@/hooks/useLotes';
@@ -98,6 +98,28 @@ export const useReproducaoForm = ({
     () => loteSelecionado ? matrizes.filter((matriz) => loteSelecionado.animais_ids.includes(matriz.id)) : matrizes,
     [loteSelecionado, matrizes],
   );
+  // O painel de Novo Registro pode abrir antes de a lista de animais terminar de carregar.
+  // Quando ela chega, aplica a matriz padrão da Monta Natural para o formulário não ficar
+  // com a seleção vazia (o que impede o lançamento).
+  const matrizPadraoMontaRef = useRef(false);
+  useEffect(() => {
+    if (!slideOpen) {
+      matrizPadraoMontaRef.current = false;
+      return;
+    }
+    if (matrizPadraoMontaRef.current) return;
+    if (slideMode !== 'create' || activeTab !== 'monta_natural') return;
+    if (selectedCowIds.length > 0) {
+      matrizPadraoMontaRef.current = true;
+      return;
+    }
+    const primeiraMatriz = matrizesDisponiveis[0];
+    if (!primeiraMatriz) return;
+    matrizPadraoMontaRef.current = true;
+    // Não sobrescreve uma matriz já identificada pelo brinco (o painel pode definir a
+    // seleção no mesmo commit em que a lista chega).
+    setSelectedCowIds((prev) => (prev.length > 0 ? prev : [primeiraMatriz.id]));
+  }, [slideOpen, slideMode, activeTab, selectedCowIds, matrizesDisponiveis]);
   const setSelectedLoteId = (loteId: string) => {
     setSelectedLoteIdState(loteId);
     setSelectedCowIds([]);

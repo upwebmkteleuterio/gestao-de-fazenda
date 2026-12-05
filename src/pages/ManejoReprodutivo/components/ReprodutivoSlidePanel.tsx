@@ -30,7 +30,6 @@ export const ReprodutivoSlidePanel = ({
   const [modoManualReceptora, setModoManualReceptora] = React.useState(false);
   const [modoManualMontaMatriz, setModoManualMontaMatriz] = React.useState(false);
   const [montaBrincoManual, setMontaBrincoManual] = React.useState('');
-  const [montaListaBaseIds, setMontaListaBaseIds] = React.useState<string[] | null>(null);
 
   const padroesSemen = ['Convencional', 'Sexado de Fêmea', 'Sexado de Macho'];
   const padroesEmbriao = ['Vitrificado FIV', 'Fresco FIV', 'Congelado Sexado'];
@@ -60,9 +59,18 @@ export const ReprodutivoSlidePanel = ({
       setModoManualDg(false);
       setModoManualMontaMatriz(false);
       setMontaBrincoManual('');
-      setMontaListaBaseIds(null);
     }
   }, [slideMode]);
+
+  // A identificação da matriz pelo brinco pode acontecer antes de a lista de animais
+  // terminar de carregar (o rebanho tem centenas de cabeças). Quando a lista chega, a
+  // matriz digitada é selecionada, garantindo um lançamento com matriz válida.
+  React.useEffect(() => {
+    if (!modoManualMontaMatriz || !montaBrincoManual) return;
+    const encontrada = matrizes.find((matriz: Animal) => isSameSearchText(matriz.brinco, montaBrincoManual));
+    if (!encontrada) return;
+    setSelectedCowIds((prev: string[]) => (prev.length === 1 && prev[0] === encontrada.id ? prev : [encontrada.id]));
+  }, [matrizes, montaBrincoManual, modoManualMontaMatriz, setSelectedCowIds]);
 
   React.useEffect(() => {
     if (formData.tipo_semen && !padroesSemen.includes(formData.tipo_semen)) {
@@ -954,14 +962,7 @@ export const ReprodutivoSlidePanel = ({
                     <Button
                       type="button"
                       variant="ghost"
-                      onClick={() => {
-                        if (!modoManualMontaMatriz) {
-                          setMontaListaBaseIds((prev) => prev ?? [...selectedCowIds]);
-                          setModoManualMontaMatriz(true);
-                        } else {
-                          setModoManualMontaMatriz(false);
-                        }
-                      }}
+                      onClick={() => setModoManualMontaMatriz((prev) => !prev)}
                       className="text-xs text-emerald-600 dark:text-emerald-400"
                     >
                       {modoManualMontaMatriz ? 'Ver Lista' : 'Digitar Manualmente'}
@@ -973,13 +974,7 @@ export const ReprodutivoSlidePanel = ({
                       <MatrizSearchInput
                         id="monta_matriz"
                         value={montaBrincoManual}
-                        onChange={(val) => {
-                          const found = matrizes.find((matriz: Animal) => isSameSearchText(matriz.brinco, val));
-                          const baseIds = montaListaBaseIds ?? selectedCowIds;
-                          if (montaListaBaseIds === null) setMontaListaBaseIds([...baseIds]);
-                          setMontaBrincoManual(val);
-                          setSelectedCowIds(Array.from(new Set([...baseIds, ...(found ? [found.id] : [])])));
-                        }}
+                        onChange={(val) => setMontaBrincoManual(val)}
                         matrizes={matrizes}
                         placeholder="Digite o brinco da matriz cadastrada (Ex: 1042)"
                         optionSuffix={(matriz) => `- ${matriz.raca || 'Nelore'} (${matriz.status_reprodutivo || 'Solteira'})`}
@@ -1007,13 +1002,7 @@ export const ReprodutivoSlidePanel = ({
                         <Button
                           type="button"
                           variant="ghost"
-                          onClick={() => {
-                            const selectingAll = selectedCowIds.length !== matrizesDisponiveis.length;
-                            toggleAllCows();
-                            setMontaListaBaseIds((prev) => prev === null
-                              ? null
-                              : selectingAll ? matrizesDisponiveis.map((matriz: Animal) => matriz.id) : []);
-                          }}
+                          onClick={() => toggleAllCows()}
                           className="text-xs text-emerald-600 dark:text-emerald-400"
                         >
                           {selectedCowIds.length === matrizesDisponiveis.length ? 'Desmarcar Todas' : 'Selecionar Todas'}
@@ -1028,12 +1017,7 @@ export const ReprodutivoSlidePanel = ({
                             return (
                               <div
                                 key={cow.id}
-                                onClick={() => {
-                                  toggleCowSelection(cow.id);
-                                  setMontaListaBaseIds((prev) => prev === null
-                                    ? null
-                                    : isSelected ? prev.filter((id) => id !== cow.id) : [...prev, cow.id]);
-                                }}
+                                onClick={() => toggleCowSelection(cow.id)}
                                 className={`flex items-center justify-between p-2.5 rounded-lg cursor-pointer transition-all text-xs font-medium ${
                                   isSelected
                                     ? 'bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'

@@ -55,3 +55,9 @@
 - Make the smallest complete change that satisfies the request. Do not add speculative abstractions, unrelated refactors, or TODO placeholders.
 - Preserve the existing Portuguese (Brazil) product language and FarmNexus visual language unless a request says otherwise.
 - After TypeScript or application-code changes, run the project's type check (`npm run lint`) and keep the build working.
+
+## Testes E2E
+
+- A base de teste **não é isolada**. O app é de fazenda compartilhada e a política RLS de `animais` libera leitura para papéis `superadmin`/`assistant`: o Dyad cria um usuário de teste isolado, mas esse usuário enxerga o rebanho real (centenas de matrizes ativas).
+- Por isso, os specs NÃO podem assumir base vazia nem contagens como "1 de 1". Isole cada cenário com um brinco único e prefira a identificação por brinco (ex.: `#iatf_matriz`, `#monta_matriz`) em vez da lista.
+- Sempre limpe o que o teste criar, usando os helpers de `e2e-tests/fixtures/reproducao.ts`.
