@@ -22,7 +22,6 @@ export const ReprodutivoSlidePanel = ({
   isFormValid, calcularPrevisaoParto, setModalOpen, setEventoToDelete, mutationsDisabled = false
 }: any) => {
   const [modoManualIatf, setModoManualIatf] = React.useState(false);
-  const [modoManualTouroMonta, setModoManualTouroMonta] = React.useState(false);
   const [modoManualDg, setModoManualDg] = React.useState(false);
   const [modoManualTouro, setModoManualTouro] = React.useState(false);
   const [modoManualTipoSemen, setModoManualTipoSemen] = React.useState(false);
@@ -45,7 +44,6 @@ export const ReprodutivoSlidePanel = ({
     '5.0 (Obesa)',
   ];
   const tourosMonta = (touros ?? []) as Animal[];
-  const touroMontaLabel = (touro: Animal) => `Touro #${touro.brinco} (${touro.raca || 'Sem raça'})`;
 
   React.useEffect(() => {
     if (formData.brinco_matriz && (!formData.animal_id || !matrizes.some((m: any) => m.id === formData.animal_id))) {
@@ -103,12 +101,6 @@ export const ReprodutivoSlidePanel = ({
       }
     }
   }, [formData.touro, touros]);
-
-  React.useEffect(() => {
-    if (formData.nome_touro_monta && !tourosMonta.some((touro) => touroMontaLabel(touro) === formData.nome_touro_monta)) {
-      setModoManualTouroMonta(true);
-    }
-  }, [formData.nome_touro_monta, tourosMonta]);
 
   return (
     <>
@@ -917,45 +909,39 @@ export const ReprodutivoSlidePanel = ({
                     ]}
                   />
                 )}
-                {!modoManualTouroMonta ? (
-                  <Select
-                    label="Touro cadastrado *"
+                <div className="space-y-1.5">
+                  <label htmlFor="monta_touro" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    Touro pelo brinco *
+                  </label>
+                  <MatrizSearchInput
                     id="monta_touro"
                     value={formData.nome_touro_monta || ''}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (value === '__manual__') {
-                        setModoManualTouroMonta(true);
-                        return;
-                      }
-                      setFormData({ ...formData, nome_touro_monta: value });
+                    onChange={(value) => {
+                      const touro = tourosMonta.find((animal) => isSameSearchText(animal.brinco, value));
+                      setFormData({
+                        ...formData,
+                        nome_touro_monta: value,
+                        touro_monta_id: touro?.id,
+                      });
                     }}
-                    options={[
-                      { label: 'Selecione um touro cadastrado...', value: '' },
-                      ...tourosMonta.map((touro) => ({ label: touroMontaLabel(touro), value: touroMontaLabel(touro) })),
-                      { label: '✏️ Digitar touro manualmente...', value: '__manual__' },
-                    ]}
+                    matrizes={tourosMonta}
+                    placeholder="Digite o número do brinco do touro"
+                    optionSuffix={(touro) => `- ${touro.raca || 'Sem raça'}`}
                     required
+                    testId="monta-touro-sugestoes"
+                    panelOpen={slideOpen}
+                    emptyMessage="Nenhum touro encontrado. Você pode informar o brinco manualmente."
                   />
-                ) : (
-                  <div>
-                    <Input
-                      label="Nome / Código do Touro *"
-                      id="monta_touro"
-                      value={formData.nome_touro_monta}
-                      onChange={(e) => setFormData({ ...formData, nome_touro_monta: e.target.value })}
-                      placeholder="Ex: Touro PO Nelore #01"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setModoManualTouroMonta(false)}
-                      className="mt-1 text-xs font-medium text-emerald-600 hover:underline dark:text-emerald-400"
-                    >
-                      Selecionar touro cadastrado
-                    </button>
-                  </div>
-                )}
+                  <p className="text-[11px] px-1 pt-0.5">
+                    {formData.touro_monta_id ? (
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">✓ Touro identificado no rebanho</span>
+                    ) : formData.nome_touro_monta ? (
+                      <span className="font-medium text-amber-600 dark:text-amber-400">Touro não encontrado; será salvo como texto livre.</span>
+                    ) : (
+                      <span className="text-gray-500 dark:text-gray-400">Digite o brinco do touro cadastrado ou informe um touro manualmente.</span>
+                    )}
+                  </p>
+                </div>
               </div>
 
               {/* Seleção de matrizes por lista ou identificação individual pelo brinco */}

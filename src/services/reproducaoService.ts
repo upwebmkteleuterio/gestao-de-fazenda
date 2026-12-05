@@ -151,6 +151,40 @@ const cacheRecentWindow = async (
   });
 };
 
+const cacheRecentEventSafely = async (userId: string, evento: EventoReproducao): Promise<void> => {
+  try {
+    const [snapshot, records] = await Promise.all([
+      getOfflineSnapshot<{ count: number }>(recentWindowSnapshotKey(userId)),
+      listOfflineRecords<LocalEvento>({ userId, entity: RECENT_WINDOW_ENTITY }),
+    ]);
+    if (
+      !snapshot?.coverageStart
+      || !snapshot.coverageEnd
+      || evento.data_principal < snapshot.coverageStart
+      || evento.data_principal > snapshot.coverageEnd
+      || snapshot.data.count !== records.length
+      || records.some((record) => record.entityId === evento.id)
+    ) return;
+
+    const capturedAt = new Date().toISOString();
+    await saveOfflineRecord({
+      key: recentWindowRecordKey(userId, evento.id),
+      userId,
+      entity: RECENT_WINDOW_ENTITY,
+      entityId: evento.id,
+      data: evento,
+      updatedAt: capturedAt,
+    });
+    await saveOfflineSnapshot({
+      ...snapshot,
+      data: { count: records.length + 1 },
+      capturedAt,
+    });
+  } catch {
+    return;
+  }
+};
+
 const readCapturedAtSafely = async (userId: string): Promise<string | undefined> => {
   try {
     const snapshot = await getOfflineSnapshot<EventoReproducao[]>(firstPageSnapshotKey(userId));
@@ -777,6 +811,7 @@ export const syncReproducao = async (requestedUserId?: string): Promise<void> =>
         await markOutboxOperationProcessing(operation.id);
         await setPendingStatus(userId, operation.payload.id, 'processing');
         const created = await remoteCreateEvento(operation.payload);
+        await cacheRecentEventSafely(userId, created);
         await syncAffectedMatrizes([created.animal_id], await fetchEventos());
         await deleteOfflineRecord(pendingRecordKey(userId, operation.payload.id));
         await deleteOutboxOperation(operation.id);
@@ -824,12 +859,18 @@ export const reproducaoService = {
     if (!userId) return [];
 
     const readCachedEvents = async (): Promise<EventoReproducao[]> => {
-      try {
-        const cached = await readRecentWindow(userId);
-        return cached.data.filter((evento) => evento.animal_id === animalId);
-      } catch {
-        return [];
-      }
+      const [recentRecords, firstPageRecords, pendingRecords] = await Promise.all([
+        listOfflineRecords<LocalEvento>({ userId, entity: RECENT_WINDOW_ENTITY }),
+        listOfflineRecords<LocalEvento>({ userId, entity: ENTITY }),
+        listOfflineRecords<LocalEvento>({ userId, entity: PENDING_ENTITY }),
+      ]);
+      return [...recentRecords, ...firstPageRecords, ...pendingRecords]
+        .map((record) => record.data)
+        .filter((evento, index, eventos) => (
+          evento.animal_id === animalId
+          && eventos.findIndex((candidate) => candidate.id === evento.id) === index
+        ))
+        .sort(compareEventosMaisRecentes);
     };
 
     if (!isBrowserOnline()) return readCachedEvents();
@@ -1018,6 +1059,7 @@ export const reproducaoService = {
       if (error) throw error;
 
       const created = toEvento(data as unknown as ReproducaoDbRow);
+      await cacheRecentEventSafely(userId, created);
       await syncAffectedMatrizes([created.animal_id], await fetchEventos());
       return created;
     } catch (error) {
@@ -1040,6 +1082,7 @@ export const reproducaoService = {
       if (error) throw error;
       const created = ((data ?? []) as unknown as ReproducaoDbRow[]).map(toEvento);
       if (created.length !== payload.length) throw new Error('O banco não confirmou todos os lançamentos.');
+      await Promise.all(created.map((evento) => cacheRecentEventSafely(userId, evento)));
       await syncAffectedMatrizes(created.map((evento) => evento.animal_id), await fetchEventos());
       return created;
     } catch (error) {

@@ -56,6 +56,7 @@ export const useReproducaoForm = ({
     data_ultrassom: string;
     dg_radio: DGToqueResultado;
     nome_touro_monta: string;
+    touro_monta_id: string;
     doadora: string;
     tipo_embriao: string;
     receptora: string;
@@ -77,6 +78,7 @@ export const useReproducaoForm = ({
     data_ultrassom: '',
     dg_radio: 'pendente',
     nome_touro_monta: '',
+    touro_monta_id: '',
     doadora: '',
     tipo_embriao: 'Vitrificado FIV',
     receptora: '',
@@ -105,6 +107,14 @@ export const useReproducaoForm = ({
   const tourosList = useMemo(() => {
     return animais.filter((a) => a.tipo_animal === 'touro' && a.status === 'ativo');
   }, [animais]);
+  const getMontaBullValue = (touro?: string, touroId?: string) => {
+    const linkedBull = tourosList.find((animal) => (
+      animal.id === touroId
+      || animal.brinco === touro
+      || (touro && touro.startsWith(`Touro #${animal.brinco} (`))
+    ));
+    return { value: linkedBull?.brinco || touro || '', id: linkedBull?.id || touroId || '' };
+  };
 
   // Abertura do Slide Panel para Novo Registro
   const handleOpenCreate = () => {
@@ -127,6 +137,7 @@ export const useReproducaoForm = ({
       data_ultrassom: '',
       dg_radio: 'pendente',
       nome_touro_monta: '',
+      touro_monta_id: '',
       doadora: '',
       tipo_embriao: 'Vitrificado FIV',
       receptora: firstMatriz?.brinco || '',
@@ -151,6 +162,7 @@ export const useReproducaoForm = ({
       ? ev.dados_protocolo.dias_gestacao_previsao
       : 300;
     const previsaoParto = ev.previsao_parto || (typeof dias === 'number' ? calcularPrevisaoParto(baseDate, dias) : '');
+    const montaBull = getMontaBullValue(ev.dados_protocolo?.touro, ev.dados_protocolo?.touro_id);
 
     setFormData({
       animal_id: ev.animal_id,
@@ -164,7 +176,8 @@ export const useReproducaoForm = ({
       condicao_corporal: ev.dados_protocolo?.condicao_corporal || '',
       data_ultrassom: ev.dados_protocolo?.data_ultrassom || '',
       dg_radio: ev.resultado_dg || 'pendente',
-      nome_touro_monta: ev.dados_protocolo?.touro || '',
+      nome_touro_monta: montaBull.value,
+      touro_monta_id: montaBull.id,
       doadora: ev.dados_protocolo?.doadora || '',
       tipo_embriao: ev.dados_protocolo?.tipo_embriao || '',
       receptora: ev.dados_protocolo?.receptora || ev.brinco_matriz,
@@ -189,6 +202,7 @@ export const useReproducaoForm = ({
       ? ev.dados_protocolo.dias_gestacao_previsao
       : 300;
     const previsaoParto = ev.previsao_parto || (typeof dias === 'number' ? calcularPrevisaoParto(baseDate, dias) : '');
+    const montaBull = getMontaBullValue(ev.dados_protocolo?.touro, ev.dados_protocolo?.touro_id);
 
     setFormData({
       animal_id: ev.animal_id,
@@ -202,7 +216,8 @@ export const useReproducaoForm = ({
       condicao_corporal: ev.dados_protocolo?.condicao_corporal || '',
       data_ultrassom: ev.dados_protocolo?.data_ultrassom || '',
       dg_radio: ev.resultado_dg || 'pendente',
-      nome_touro_monta: ev.dados_protocolo?.touro || '',
+      nome_touro_monta: montaBull.value,
+      touro_monta_id: montaBull.id,
       doadora: ev.dados_protocolo?.doadora || '',
       tipo_embriao: ev.dados_protocolo?.tipo_embriao || '',
       receptora: ev.dados_protocolo?.receptora || ev.brinco_matriz,
@@ -247,6 +262,7 @@ export const useReproducaoForm = ({
               data_principal: formData.data_principal,
               dados_protocolo: {
                 touro: formData.nome_touro_monta,
+                ...(formData.touro_monta_id ? { touro_id: formData.touro_monta_id } : {}),
                 observacoes: formData.observacoes,
               },
             },
@@ -270,6 +286,7 @@ export const useReproducaoForm = ({
             data_principal: formData.data_principal,
             dados_protocolo: {
               touro: formData.nome_touro_monta,
+              ...(formData.touro_monta_id ? { touro_id: formData.touro_monta_id } : {}),
               observacoes: formData.observacoes,
             },
             resultado_dg: 'pendente' as const,

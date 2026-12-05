@@ -14,6 +14,7 @@ type MatrizSearchInputProps = {
   required?: boolean;
   testId: string;
   panelOpen: boolean;
+  emptyMessage?: string;
 };
 
 export const MatrizSearchInput: React.FC<MatrizSearchInputProps> = ({
@@ -26,6 +27,7 @@ export const MatrizSearchInput: React.FC<MatrizSearchInputProps> = ({
   required = false,
   testId,
   panelOpen,
+  emptyMessage = 'Nenhuma matriz encontrada.',
 }) => {
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
@@ -130,7 +132,7 @@ export const MatrizSearchInput: React.FC<MatrizSearchInputProps> = ({
               <span className="font-medium">{`Brinco #${matriz.brinco} ${optionSuffix(matriz)}`}</span>
             </button>
           )) : (
-            <p className="px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">Nenhuma matriz encontrada.</p>
+            <p className="px-3 py-2.5 text-sm text-gray-500 dark:text-gray-400">{emptyMessage}</p>
           )}
           {filteredMatrizes.length > 40 && (
             <p className="px-3 py-2 text-center text-xs text-gray-500 dark:text-gray-400">

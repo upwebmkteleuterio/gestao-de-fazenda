@@ -136,6 +136,11 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
     const children = childrenQuery.data?.data ?? [];
     const reproducaoQuery = useEventosDoAnimal(selectedAnimal?.id ?? "", slideMode === "view" && Boolean(selectedAnimal));
     const eventosReprodutivos = [...reproducaoQuery.eventos].sort((a, b) => b.data_principal.localeCompare(a.data_principal));
+    const tiposReproducao = [...new Set(
+        eventosReprodutivos
+            .filter(evento => evento.tipo_protocolo !== "dg")
+            .map(evento => evento.tipo_protocolo)
+    )];
 
     const parentLabel = (reference?: string) => {
         if (!reference)
@@ -240,20 +245,29 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                         </div>
                         <div>
                             <p className="text-xs text-gray-400 uppercase font-semibold">Tipo de Reprodução</p>
-                            <p
-                                className="font-medium text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
-                                {selectedAnimal.tipo_cobertura === "IATF" ? (<>
-                                    <InseminacaoIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />IATF
-                                                        </>) : selectedAnimal.tipo_cobertura === "Inseminacao" || selectedAnimal.tipo_cobertura === "Inseminação" ? (<>
-                                    <InseminacaoIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />Inseminação
-                                                        </>) : (<>
-                                    <span
-                                        className="inline-flex items-center text-emerald-600 dark:text-emerald-400">
-                                        <MontaNaturalIcon
-                                            className="w-4 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 inline-block" />
-                                    </span>Monta Natural
-                                                        </>)}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {tiposReproducao.length > 0 ? tiposReproducao.map(protocolo => (
+                                    <Badge
+                                        key={protocolo}
+                                        variant={protocolo === "monta_natural" ? "warning" : protocolo === "tetf" ? "success" : "info"}
+                                    >
+                                        {protocolo === "monta_natural" ? (
+                                            <MontaNaturalIcon className="mr-1 h-3.5 w-3.5" />
+                                        ) : protocolo === "tetf" ? (
+                                            <Wheat className="mr-1 h-3.5 w-3.5" />
+                                        ) : (
+                                            <InseminacaoIcon className="mr-1 h-3.5 w-3.5" />
+                                        )}
+                                        {protocolo === "iatf" ? "IATF" : protocolo === "monta_natural" ? "Monta Natural" : "TETF (Embrião)"}
+                                    </Badge>
+                                )) : (
+                                    <p className="font-medium text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                                        {selectedAnimal.tipo_cobertura === "IATF" ? <><InseminacaoIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />IATF</>
+                                            : selectedAnimal.tipo_cobertura === "Inseminacao" || selectedAnimal.tipo_cobertura === "Inseminação" ? <><InseminacaoIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />Inseminação</>
+                                                : <><MontaNaturalIcon className="w-4 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />Monta Natural</>}
+                                    </p>
+                                )}
+                            </div>
                         </div>
                         <div>
                             <p className="text-xs text-gray-400 uppercase font-semibold">Cor / Pelagem</p>

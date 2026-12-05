@@ -244,13 +244,16 @@ export async function removerEventoEMatriz(page: Page, brinco: string): Promise<
   // meses) só aparecem com o histórico completo.
   await selecionarNoSelect(page, 'filter_periodo', 'Todo o histórico');
   await page.locator('#search_matriz').fill(brinco);
-  const linhaDoEvento = page.getByRole('row', { name: brincoRegex(brinco) });
-  await expect(linhaDoEvento).toBeVisible({ timeout: 45000 });
-  await linhaDoEvento.getByRole('button', { name: 'Excluir' }).click();
-  await page.getByRole('button', { name: 'Sim, Excluir' }).click();
-  // O aviso confirma que a exclusão foi concluída antes de o teste terminar.
-  await expect(page.getByText('Registro reprodutivo excluído.').first()).toBeVisible({ timeout: 45000 });
-  await expect(linhaDoEvento).toHaveCount(0);
+  // A mesma matriz pode ter mais de um procedimento (ex.: IATF seguida de Monta Natural).
+  const linhasDoEvento = page.getByRole('row', { name: brincoRegex(brinco) });
+  for (let tentativa = 0; tentativa < 10; tentativa += 1) {
+    const restantes = await linhasDoEvento.count();
+    if (restantes === 0) break;
+    await linhasDoEvento.first().getByRole('button', { name: 'Excluir' }).click();
+    await page.getByRole('button', { name: 'Sim, Excluir' }).click();
+    await expect(linhasDoEvento).toHaveCount(restantes - 1, { timeout: 45000 });
+  }
+  await expect(linhasDoEvento).toHaveCount(0);
 
   await page.goto('/animais');
   await page.locator('#search-animais').fill(brinco);
