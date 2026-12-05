@@ -131,7 +131,7 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
     }
 ) => {
     const [idadeMode, setIdadeMode] = React.useState<"data" | "meses">("data");
-    const childrenParentId = slideMode === "view" && selectedAnimal && ["vaca", "matriz", "novilha"].includes(selectedAnimal.tipo_animal) ? selectedAnimal.id : undefined;
+    const childrenParentId = slideMode === "view" && selectedAnimal && ["vaca", "novilha"].includes(selectedAnimal.tipo_animal) ? selectedAnimal.id : undefined;
     const childrenQuery = useAnimalChildren(childrenParentId);
     const children = childrenQuery.data?.data ?? [];
     const reproducaoQuery = useEventosDoAnimal(selectedAnimal?.id ?? "", slideMode === "view" && Boolean(selectedAnimal));
@@ -200,7 +200,8 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                             <span
                                 className="text-xs uppercase font-bold text-emerald-600 dark:text-emerald-400">Identificação</span>
                             <h3 className="text-2xl font-extrabold text-gray-900 dark:text-white">{selectedAnimal.brinco}</h3>
-                            <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">{selectedAnimal.tipo_animal}· {selectedAnimal.raca || "Nelore"}</p>
+                            {selectedAnimal.nome && <p className="text-sm font-semibold text-gray-700 dark:text-gray-200">{selectedAnimal.nome}</p>}
+                            <p data-testid="animal-classification" className="text-xs text-gray-500 dark:text-gray-400 capitalize">{selectedAnimal.tipo_animal}· {selectedAnimal.raca || "Nelore"}</p>
                         </div>
                         {selectedAnimal.brinco_duplicado && (<div
                             className="mt-3 col-span-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Conflito legado: há outro animal ativo com este brinco. Os históricos continuam separados pelo ID interno; novos cadastros com este brinco são bloqueados.
@@ -419,7 +420,7 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                         </div>
                         {childrenQuery.data?.source === "local" && <p className="text-[11px] text-amber-700 dark:text-amber-300">Exibindo filhos do cache local/offline.</p>}
                     </div>)}
-                    {["matriz", "vaca", "novilha"].includes(selectedAnimal.tipo_animal) && (<div
+                    {["vaca", "novilha"].includes(selectedAnimal.tipo_animal) && (<div
                         className="bg-purple-50/50 dark:bg-purple-950/20 p-4 rounded-xl border border-purple-100 dark:border-purple-800/40 space-y-4">
                         <h4
                             className="text-xs font-bold text-purple-800 dark:text-purple-400 uppercase">Ficha Reprodutiva</h4>
@@ -493,6 +494,14 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                                 required
                                 noMargin />
                         </div>
+                        <Input
+                            id="nome"
+                            label="Nome"
+                            value={formData.nome || ''}
+                            onChange={e => setFormData({ ...formData, nome: e.target.value })}
+                            placeholder="Ex: Mimosa"
+                            maxLength={200}
+                            noMargin />
                         {}
                         <div
                             className="bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800/40 p-3.5 rounded-xl space-y-2.5">
@@ -814,7 +823,7 @@ export const AnimaisSlidePanel: React.FC<AnimaisSlidePanelProps> = (
                             </div>
                         </div>
                         {}
-                        {["matriz", "vaca", "novilha"].includes(formData.tipo_animal) && (<div
+                        {["vaca", "novilha"].includes(formData.tipo_animal) && (<div
                             className="space-y-4 p-4 bg-purple-50/50 dark:bg-purple-950/20 rounded-xl border border-purple-100 dark:border-purple-800/40 mt-4">
                             <h4
                                 className="text-xs font-bold text-purple-800 dark:text-purple-400 uppercase">Controle de Matriz Reprodutiva</h4>

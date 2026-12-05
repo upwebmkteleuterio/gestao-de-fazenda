@@ -42,6 +42,7 @@ type AnimalDbRow = {
   brinco: string;
   tipo_animal: Animal['tipo_animal'];
   sexo: Animal['sexo'];
+  nome: string | null;
   raca: string | null;
   cor: string | null;
   data_nascimento: string;
@@ -121,6 +122,7 @@ const toAnimal = (row: AnimalDbRow): Animal => ({
   brinco: row.brinco,
   tipo_animal: row.tipo_animal,
   sexo: row.sexo,
+  nome: row.nome ?? undefined,
   raca: row.raca ?? undefined,
   cor: row.cor ?? undefined,
   data_nascimento: row.data_nascimento,
@@ -263,6 +265,7 @@ const buildAnimalInsert = (animal: AnimalCreateInput, id: string, qtdDescartes: 
   brinco: animal.brinco,
   tipo_animal: animal.tipo_animal,
   sexo: animal.sexo,
+  nome: animal.nome ?? null,
   raca: animal.raca ?? null,
   cor: animal.cor ?? null,
   data_nascimento: animal.data_nascimento,
@@ -294,6 +297,7 @@ const buildAnimalPatch = (updates: Partial<Animal>): Partial<AnimalDbWrite> => {
   if (updates.brinco !== undefined) patch.brinco = updates.brinco;
   if (updates.tipo_animal !== undefined) patch.tipo_animal = updates.tipo_animal;
   if (updates.sexo !== undefined) patch.sexo = updates.sexo;
+  if (updates.nome !== undefined) patch.nome = updates.nome || null;
   if (updates.raca !== undefined) patch.raca = updates.raca || null;
   if (updates.cor !== undefined) patch.cor = updates.cor || null;
   if (updates.data_nascimento !== undefined) patch.data_nascimento = updates.data_nascimento;
@@ -394,6 +398,7 @@ const normalizeAndValidateAnimal = async (
   return {
     ...classifiedInput,
     brinco,
+    nome: classifiedInput.nome?.trim() || undefined,
     raca: classifiedInput.raca?.trim() || undefined,
     cor: classifiedInput.cor?.trim() || undefined,
     cdc: classifiedInput.cdc?.trim() || undefined,
@@ -707,7 +712,7 @@ const remoteDeleteAnimal = async (id: string): Promise<void> => {
   if (error) throw error;
 };
 
-const MOTHER_TYPES: Animal['tipo_animal'][] = ['vaca', 'matriz', 'novilha'];
+const MOTHER_TYPES: Animal['tipo_animal'][] = ['vaca', 'novilha'];
 const isMotherCandidate = (animal: Animal, excludeId?: string, animals: readonly Animal[] = [animal]): boolean => (
   animal.id !== excludeId
   && MOTHER_TYPES.includes(classifyAnimalType(animal, animals))

@@ -10,6 +10,7 @@ const INITIAL_FORM_DATA: Partial<Animal> = {
   brinco: '',
   tipo_animal: 'vaca',
   sexo: 'F',
+  nome: '',
   raca: 'Nelore',
   cor: '',
   data_nascimento: new Date().toISOString().split('T')[0],

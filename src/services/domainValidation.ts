@@ -52,7 +52,7 @@ export const validateAnimalFields = (animal: Partial<Animal>): void => {
   }
   if (animal.status === 'descarte' && !animal.motivo_descarte?.trim()) throw new DomainValidationError('Informe o motivo do descarte.');
   if (typeof animal.motivo_descarte === 'string' && animal.motivo_descarte.trim().length > MAX_ANIMAL_TEXT_LENGTH) throw new DomainValidationError(`O motivo do descarte deve ter no máximo ${MAX_ANIMAL_TEXT_LENGTH} caracteres.`);
-  for (const [value, label] of [[animal.raca, 'A raça'], [animal.cor, 'A cor'], [animal.cdc, 'O CDC'], [animal.cdn, 'O CDN'], [animal.touro_cobertura, 'O touro de cobertura']] as const) {
+  for (const [value, label] of [[animal.nome, 'O nome'], [animal.raca, 'A raça'], [animal.cor, 'A cor'], [animal.cdc, 'O CDC'], [animal.cdn, 'O CDN'], [animal.touro_cobertura, 'O touro de cobertura']] as const) {
     if (value !== undefined && value !== null && value.trim().length > MAX_ANIMAL_TEXT_LENGTH) throw new DomainValidationError(`${label} deve ter no máximo ${MAX_ANIMAL_TEXT_LENGTH} caracteres.`);
   }
   if (typeof animal.observacoes === 'string' && animal.observacoes.trim().length > MAX_ANIMAL_OBSERVACOES_LENGTH) throw new DomainValidationError(`As observações devem ter no máximo ${MAX_ANIMAL_OBSERVACOES_LENGTH} caracteres.`);
@@ -236,8 +236,8 @@ export const validateReportFilters = (filters: {
 };
 
 export const parentTypes: Record<'mae' | 'pai', TipoAnimal[]> = {
-  mae: ['vaca', 'matriz', 'novilha'],
-  pai: ['touro', 'novilho', 'garrote', 'bezerro'],
+  mae: ['vaca', 'novilha'],
+  pai: ['touro', 'garrote', 'bezerro'],
 };
 
 export const isPlausibleAnimalWeight = (peso: number): boolean => peso < 20 || peso > 1500;
@@ -277,7 +277,6 @@ export const validatePastagemFields = (item: Partial<Pastagem>): void => {
     [item.qtd_manual, 'A quantidade manual'],
     [item.vacas_count_manual, 'A quantidade de vacas/novilhas'],
     [item.bezerros_count_manual, 'A quantidade de bezerros/as'],
-    [item.matrizes_count_manual, 'A quantidade de matrizes'],
     [item.touros_count_manual, 'A quantidade de touros/garrotes'],
   ];
   quantityFields.forEach(([value, label]) => {
@@ -288,7 +287,7 @@ export const validatePastagemFields = (item: Partial<Pastagem>): void => {
   if (item.usar_qtd_manual) {
     if (item.qtd_manual === undefined) throw new DomainValidationError('Informe a quantidade total de gado no modo manual.');
     if (item.qtd_manual > item.lotacao_maxima) throw new DomainValidationError('A quantidade manual não pode superar a lotação máxima do pasto.');
-    const breakdown = [item.vacas_count_manual, item.bezerros_count_manual, item.matrizes_count_manual, item.touros_count_manual]
+    const breakdown = [item.vacas_count_manual, item.bezerros_count_manual, item.touros_count_manual]
       .filter((value): value is number => value !== undefined);
     if (breakdown.reduce((total, value) => total + value, 0) > item.qtd_manual) throw new DomainValidationError('A soma das categorias não pode superar a quantidade total de gado.');
   }

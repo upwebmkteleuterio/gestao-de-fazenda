@@ -1,0 +1,1 @@
+ALTER TABLE public.animais ADD COLUMN nome text;

@@ -260,7 +260,6 @@ export const usePastagemForm = ({
     const vacasAuto = animaisNoPasto.filter((a) => ['vaca', 'novilha'].includes(a.tipo_animal)).length;
     const bezerrasAuto = animaisNoPasto.filter((a) => (a.tipo_animal === 'bezerra') || (a.tipo_animal === 'bezerro' && a.sexo === 'F')).length;
     const bezerrosAuto = animaisNoPasto.filter((a) => (a.tipo_animal === 'bezerro' && a.sexo === 'M')).length;
-    const matrizesAuto = animaisNoPasto.filter((a) => a.tipo_animal === 'matriz').length;
     const tourosAuto = animaisNoPasto.filter((a) => ['touro', 'garrote'].includes(a.tipo_animal)).length;
     const totalAuto = animaisNoPasto.length;
 
@@ -271,13 +270,12 @@ export const usePastagemForm = ({
     const vacas = (usarManual && typeof pastoForm.vacas_count_manual === 'number') ? pastoForm.vacas_count_manual : vacasAuto;
     const bezerras = bezerrasAuto;
     const bezerros = (usarManual && typeof pastoForm.bezerros_count_manual === 'number') ? pastoForm.bezerros_count_manual : (bezerrosAuto + bezerrasAuto);
-    const matrizes = (usarManual && typeof pastoForm.matrizes_count_manual === 'number') ? pastoForm.matrizes_count_manual : matrizesAuto;
     const touros = (usarManual && typeof pastoForm.touros_count_manual === 'number') ? pastoForm.touros_count_manual : tourosAuto;
     
     const total = usarManual ? totalManual : (totalAuto > 0 ? totalAuto : totalManual);
 
-    return { vacas, bezerras, bezerros, matrizes, touros, total, isManual: Boolean(usarManual) };
-  }, [animaisNoPasto, pastoForm.usar_qtd_manual, pastoForm.qtd_manual, pastoForm.vacas_count_manual, pastoForm.bezerros_count_manual, pastoForm.matrizes_count_manual, pastoForm.touros_count_manual]);
+    return { vacas, bezerras, bezerros, touros, total, isManual: Boolean(usarManual) };
+  }, [animaisNoPasto, pastoForm.usar_qtd_manual, pastoForm.qtd_manual, pastoForm.vacas_count_manual, pastoForm.bezerros_count_manual, pastoForm.touros_count_manual]);
 
   // Serviços deste pasto
   const servicosDoPasto = useMemo(() => {

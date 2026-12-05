@@ -70,7 +70,7 @@ export const AnimaisDescarteTab: React.FC<AnimaisDescarteTabProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-red-50/60 dark:bg-red-950/30 p-3.5 rounded-xl border border-red-100 dark:border-red-900/40">
         <div>
           <h3 className="text-sm font-bold text-red-900 dark:text-red-200">
-            Aba de Vacas e Matrizes Descartadas ({vacasDescartadas.length})
+            Aba de Vacas Descartadas ({vacasDescartadas.length})
           </h3>
           <p className="text-xs text-red-700 dark:text-red-300">
             Registro oficial de animais retirados de circulação reprodutiva com o número do brinco, data e motivação.
@@ -84,7 +84,7 @@ export const AnimaisDescarteTab: React.FC<AnimaisDescarteTabProps> = ({
       {vacasDescartadas.length === 0 ? (
         <div className="p-8 text-center bg-gray-50 dark:bg-gray-900/50 rounded-xl border border-dashed border-gray-200 dark:border-gray-800">
           <p className="text-sm text-gray-500 dark:text-gray-400 font-medium">
-            Nenhuma vaca ou matriz marcada para descarte no momento.
+            Nenhuma vaca marcada para descarte no momento.
           </p>
         </div>
       ) : (

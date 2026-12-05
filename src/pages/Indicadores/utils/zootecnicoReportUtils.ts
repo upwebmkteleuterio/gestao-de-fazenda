@@ -16,7 +16,6 @@ export interface ZootecnicoKpis {
   custoMedio: string;
   bezerros: number;
   vacas: number;
-  matrizes: number;
   touros: number;
   totalAnimais: number;
 }
@@ -39,7 +38,6 @@ export function exportarZootecnicosXLSX(animais: Animal[], pesagens: Pesagem[], 
     ['Total de Animais', kpis.totalAnimais],
     ['Bezerros(as)', kpis.bezerros],
     ['Vacas / Novilhas', kpis.vacas],
-    ['Matrizes / Doadoras', kpis.matrizes],
     ['Touros / Reprodutores', kpis.touros],
   ];
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(resumo), 'Resumo');

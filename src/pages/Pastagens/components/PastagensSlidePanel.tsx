@@ -11,7 +11,7 @@ import {
 import { Animal, Lote, Pastagem, ServicoPastagem } from '../../../types/database';
 import type { ServicoFormValues } from '../hooks/usePastagemForm';
 
-type ResumoRebanhoPasto = { vacas: number; bezerras: number; bezerros: number; matrizes: number; touros: number; total: number; isManual: boolean };
+type ResumoRebanhoPasto = { vacas: number; bezerras: number; bezerros: number; touros: number; total: number; isManual: boolean };
 
 interface PastagensSlidePanelProps {
   slideOpen: boolean;
@@ -418,17 +418,6 @@ export const PastagensSlidePanel = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-gray-600 dark:text-gray-400 mb-1">Matrizes</label>
-                        <input
-                          type="number"
-                          min="0"
-                          value={pastoForm.matrizes_count_manual !== undefined ? pastoForm.matrizes_count_manual : ''}
-                          onChange={(e) => setPastoForm({ ...pastoForm, matrizes_count_manual: e.target.value === '' ? undefined : Number(e.target.value) })}
-                          className="w-full text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-2 py-1 text-gray-900 dark:text-gray-100"
-                          placeholder="0"
-                        />
-                      </div>
-                      <div>
                         <label className="block text-gray-600 dark:text-gray-400 mb-1">Touros / Garrotes</label>
                         <input
                           type="number"
@@ -497,11 +486,6 @@ export const PastagensSlidePanel = ({
                   <div className="bg-emerald-900/60 p-3 rounded-lg border border-emerald-800 text-center">
                     <span className="text-xs text-emerald-300 block font-medium">Qtde Bezerros</span>
                     <span className="text-xl font-black text-white">{resumoRebanhoPasto.bezerros}</span>
-                  </div>
-
-                  <div className="bg-emerald-900/60 p-3 rounded-lg border border-emerald-800 text-center">
-                    <span className="text-xs text-emerald-300 block font-medium">Matrizes</span>
-                    <span className="text-xl font-black text-white">{resumoRebanhoPasto.matrizes}</span>
                   </div>
 
                   <div className="bg-emerald-900/60 p-3 rounded-lg border border-emerald-800 text-center">
