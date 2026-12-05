@@ -70,17 +70,6 @@ export const ManejoSanitarioPage: React.FC = () => {
     limit,
   });
 
-  useEffect(() => {
-    if (!isOffline) return;
-    setSearch('');
-    setTipoManejoFilter('all');
-    setPage(1);
-    setSelectedManejoIds([]);
-    setModalOpen(false);
-    setGroupModalOpen(false);
-    if (slideMode !== 'view') setSlideOpen(false);
-  }, [isOffline]);
-
   // Contadores para as Tabs Estruturais vindos do banco ou do snapshot local
   const countAndamento = stats.andamento;
   const countConcluidos = stats.concluido;
@@ -106,6 +95,20 @@ export const ManejoSanitarioPage: React.FC = () => {
 
   // Selection state para seleção em lote de manejos sanitários
   const [selectedManejoIds, setSelectedManejoIds] = useState<string[]>([]);
+
+  // Ao perder a conexão, encerra seleção e modais que dependem do servidor. A edição exige
+  // conexão; a criação e a visualização continuam liberadas offline, então o painel de novo
+  // manejo permanece aberto para não descartar o rascunho.
+  useEffect(() => {
+    if (!isOffline) return;
+    setSearch('');
+    setTipoManejoFilter('all');
+    setPage(1);
+    setSelectedManejoIds([]);
+    setModalOpen(false);
+    setGroupModalOpen(false);
+    if (slideMode === 'edit') setSlideOpen(false);
+  }, [isOffline, slideMode]);
 
   const handleToggleSelectManejo = (id: string) => {
     setSelectedManejoIds(prev =>

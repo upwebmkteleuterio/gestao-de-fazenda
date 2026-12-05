@@ -111,10 +111,12 @@ export const ManejoReprodutivoPage: React.FC = () => {
   useEffect(() => {
     if (!offline) return;
     setSelectedEventoIds([]);
-    setSlideOpen(false);
     setModalOpen(false);
     setEventoToDelete(null);
-  }, [offline, setSelectedEventoIds, setSlideOpen, setModalOpen, setEventoToDelete]);
+    // Edição e exclusão exigem conexão; a criação continua liberada offline, então o
+    // painel de novo lançamento permanece aberto para não descartar o rascunho.
+    if (slideMode === 'edit') setSlideOpen(false);
+  }, [offline, slideMode, setSelectedEventoIds, setSlideOpen, setModalOpen, setEventoToDelete]);
 
   const handleRegistrarLote = () => {
     showToast(
@@ -183,7 +185,7 @@ export const ManejoReprodutivoPage: React.FC = () => {
         diagnostic={diagnostic}
         filterValidationMessage={dateRangeError}
         onRetry={refetch}
-        onNovoEvento={offline ? undefined : handleOpenCreate}
+        onNovoEvento={handleOpenCreate}
         selectedIds={selectedEventoIds}
         onToggleSelect={handleToggleSelectEvento}
         onSelectAll={handleSelectAllEventos}
