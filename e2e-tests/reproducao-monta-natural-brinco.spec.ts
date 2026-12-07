@@ -18,8 +18,11 @@ test('identificar uma matriz da monta natural pelo brinco', async ({ page }) => 
   await page.getByRole('button', { name: 'Digitar Manualmente' }).click();
   await page.locator('#monta_matriz').fill(brincoSemEspacos(brinco));
 
+  // Ao digitar o brinco exato a matriz vira uma etiqueta e o campo esvazia para permitir
+  // digitar a próxima, mantendo a identificação visível.
   await expect(page.getByText(/Matriz identificada no rebanho/)).toBeVisible();
-  await expect(page.locator('#monta_matriz')).toHaveValue(brincoSemEspacos(brinco));
+  await expect(page.locator('#monta_matriz')).toHaveValue('');
+  await expect(page.getByTestId('matrizes-selecionadas')).toContainText(`Brinco #${brinco}`);
 
   await removerEventoEMatriz(page, brinco);
 });

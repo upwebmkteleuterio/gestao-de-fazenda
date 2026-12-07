@@ -19,7 +19,7 @@ import {
 import { RemoteTimeoutError, isNetworkFailure } from '@/offline/network';
 import { useConnectivityStore } from '@/store/useConnectivityStore';
 import { Animal, AnimalSyncStatus, RegistroToqueAno } from '@/types/database';
-import { classifyAnimalType, classifyAnimals } from './animalClassification';
+import { classifyAnimalType, classifyAnimals, normalizeAnimalType } from './animalClassification';
 import { DomainValidationError, isValidParentRecord, validateAnimalFields } from './domainValidation';
 import { AnimalSortField, SortDirection, sortAnimalList } from '@/utils/animalSort';
 
@@ -120,7 +120,9 @@ const toNumberOrUndefined = (value: number | string | null | undefined): number 
 const toAnimal = (row: AnimalDbRow): Animal => ({
   id: row.id,
   brinco: row.brinco,
-  tipo_animal: row.tipo_animal,
+  // Um registro pode chegar com tipo_animal fora dos seis valores válidos (dado antigo gravado
+  // na fila offline). Nesse caso o tipo é recalculado para a interface não quebrar.
+  tipo_animal: normalizeAnimalType({ tipo_animal: row.tipo_animal, sexo: row.sexo, data_nascimento: row.data_nascimento }),
   sexo: row.sexo,
   nome: row.nome ?? undefined,
   raca: row.raca ?? undefined,
@@ -994,6 +996,22 @@ useConnectivityStore.subscribe((state) => {
 });
 
 const runAnimalSync = async (userId: string): Promise<void> => {
+  // Este laço é o único lugar que marca um registro local como 'processing'. Se uma execução
+  // anterior foi interrompida, o registro ficou preso nesse estado (spinner infinito na lista).
+  // Nada pode estar realmente em andamento antes do laço começar, então devolve esses registros
+  // para 'pending' e deixa as operações correspondentes pendentes.
+  const [localRecords, existingOperations] = await Promise.all([
+    listOfflineRecords<Animal>({ userId, entity: ENTITY }),
+    listOutboxOperations<AnimalOutboxPayload>({ userId, entity: ENTITY }),
+  ]);
+  const processingIds = localRecords
+    .filter((record) => record.data.syncStatus === 'processing')
+    .map((record) => record.entityId);
+  await Promise.all(processingIds.map((id) => setLocalSyncStatus(userId, id, 'pending')));
+  await Promise.all(existingOperations
+    .filter((operation) => operation.status === 'processing' || processingIds.includes(operation.payload.id))
+    .map((operation) => markOutboxOperationPending(operation.id)));
+
   const operations = await listOutboxOperations<AnimalOutboxPayload>({ userId, entity: ENTITY });
   if (operations.length === 0) {
     cancelScheduledAnimalRetry(userId);

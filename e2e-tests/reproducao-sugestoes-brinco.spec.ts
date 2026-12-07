@@ -17,7 +17,10 @@ test('selecionar uma matriz pelas sugestões de brinco no lançamento IATF', asy
 
   await page.getByRole('button', { name: 'Novo Registro Reprodutivo' }).click();
   await page.getByRole('button', { name: 'Digitar Manualmente' }).click();
-  await page.locator('#iatf_matriz').fill(brincoSemEspacos(brinco));
+  // Digitar o brinco COMPLETO já adiciona a matriz (vira etiqueta) e esvazia o campo. Para
+  // exercitar a escolha pela lista de sugestões, digitamos apenas um trecho do brinco.
+  const trecho = brincoSemEspacos(brinco).slice(0, -3);
+  await page.locator('#iatf_matriz').fill(trecho);
 
   const dropdown = page.getByTestId('matriz-sugestoes');
   await expect(dropdown).toBeVisible();
@@ -32,7 +35,10 @@ test('selecionar uma matriz pelas sugestões de brinco no lançamento IATF', asy
   await expect(opcao).toBeVisible();
   await opcao.click();
 
-  await expect(page.locator('#iatf_matriz')).toHaveValue(brinco);
+  // Ao escolher a sugestão a matriz vira uma etiqueta e o campo esvazia para permitir
+  // digitar a próxima, sem perder a identificação já feita.
+  await expect(page.locator('#iatf_matriz')).toHaveValue('');
+  await expect(page.getByTestId('matrizes-selecionadas')).toContainText(`Brinco #${brinco}`);
   await expect(page.getByText(/Matriz identificada no rebanho/)).toBeVisible();
 
   await removerEventoEMatriz(page, brinco);

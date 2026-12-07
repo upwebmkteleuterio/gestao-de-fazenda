@@ -30,6 +30,11 @@ export const ReprodutivoSlidePanel = ({
   const [modoManualReceptora, setModoManualReceptora] = React.useState(false);
   const [modoManualMontaMatriz, setModoManualMontaMatriz] = React.useState(false);
   const [montaBrincoManual, setMontaBrincoManual] = React.useState('');
+  const [ultimaMatrizIdentificada, setUltimaMatrizIdentificada] = React.useState<Animal | null>(null);
+  const adicionarMatrizManual = React.useCallback((matriz: Animal) => {
+    setSelectedCowIds((prev: string[]) => (prev.includes(matriz.id) ? prev : [...prev, matriz.id]));
+    setUltimaMatrizIdentificada(matriz);
+  }, [setSelectedCowIds]);
 
   const padroesSemen = ['Convencional', 'Sexado de Fêmea', 'Sexado de Macho'];
   const padroesEmbriao = ['Vitrificado FIV', 'Fresco FIV', 'Congelado Sexado'];
@@ -59,18 +64,25 @@ export const ReprodutivoSlidePanel = ({
       setModoManualDg(false);
       setModoManualMontaMatriz(false);
       setMontaBrincoManual('');
+      setUltimaMatrizIdentificada(null);
     }
   }, [slideMode]);
 
-  // A identificação da matriz pelo brinco pode acontecer antes de a lista de animais
-  // terminar de carregar (o rebanho tem centenas de cabeças). Quando a lista chega, a
-  // matriz digitada é selecionada, garantindo um lançamento com matriz válida.
   React.useEffect(() => {
-    if (!modoManualMontaMatriz || !montaBrincoManual) return;
-    const encontrada = matrizes.find((matriz: Animal) => isSameSearchText(matriz.brinco, montaBrincoManual));
-    if (!encontrada) return;
-    setSelectedCowIds((prev: string[]) => (prev.length === 1 && prev[0] === encontrada.id ? prev : [encontrada.id]));
-  }, [matrizes, montaBrincoManual, modoManualMontaMatriz, setSelectedCowIds]);
+    if (slideMode !== 'create' || !modoManualIatf || !formData.brinco_matriz) return;
+    const matriz = matrizes.find((item: Animal) => isSameSearchText(item.brinco, formData.brinco_matriz));
+    if (!matriz) return;
+    adicionarMatrizManual(matriz);
+    setFormData({ ...formData, brinco_matriz: '', animal_id: '' });
+  }, [slideMode, modoManualIatf, formData.brinco_matriz, matrizes, adicionarMatrizManual]);
+
+  React.useEffect(() => {
+    if (slideMode !== 'create' || !modoManualMontaMatriz || !montaBrincoManual) return;
+    const matriz = matrizes.find((item: Animal) => isSameSearchText(item.brinco, montaBrincoManual));
+    if (!matriz) return;
+    adicionarMatrizManual(matriz);
+    setMontaBrincoManual('');
+  }, [slideMode, modoManualMontaMatriz, montaBrincoManual, matrizes, adicionarMatrizManual]);
 
   React.useEffect(() => {
     if (formData.tipo_semen && !padroesSemen.includes(formData.tipo_semen)) {
@@ -235,7 +247,7 @@ export const ReprodutivoSlidePanel = ({
               <div>
                 <div className="flex flex-col justify-between gap-1.5 mb-2">
                   <label htmlFor="iatf_matriz" className="block text-sm font-semibold text-gray-900 dark:text-gray-100">
-                    Brinco da Matriz (Vaca/Fêmea) *
+                    {modoManualIatf ? `Brinco da Matriz (${selectedCowIds.length} selecionada(s)) *` : 'Brinco da Matriz (Vaca/Fêmea) *'}
                   </label>
                   <div className="flex items-center space-x-1 text-xs bg-gray-100 dark:bg-gray-800/90 p-1 rounded-lg border border-gray-200 dark:border-gray-700 w-fit">
                     <button
@@ -338,6 +350,10 @@ export const ReprodutivoSlidePanel = ({
                               animal_id: found?.id || '',
                             });
                           }}
+                          onSelectMatriz={(matriz) => {
+                            adicionarMatrizManual(matriz);
+                            setFormData({ ...formData, brinco_matriz: '', animal_id: '' });
+                          }}
                           matrizes={matrizes}
                           placeholder="Digite o brinco da matriz cadastrada (Ex: 1042)"
                           optionSuffix={(matriz) => `- ${matriz.raca || 'Nelore'} (${matriz.status_reprodutivo || 'Solteira'})`}
@@ -356,19 +372,35 @@ export const ReprodutivoSlidePanel = ({
                         <span className="hidden sm:inline">Ver</span> Lista
                       </button>
                     </div>
+                    <div data-testid="matrizes-selecionadas" className="flex flex-wrap gap-2">
+                      {selectedCowIds.map((id: string) => matrizes.find((matriz: Animal) => matriz.id === id)).filter(Boolean).map((matriz: Animal) => (
+                        <span key={matriz.id} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                          Brinco #{matriz.brinco}
+                          <button type="button" aria-label={`Remover brinco ${matriz.brinco}`} onClick={() => setSelectedCowIds((prev: string[]) => prev.filter((id) => id !== matriz.id))} className="rounded-full p-0.5 hover:bg-emerald-100 dark:hover:bg-emerald-900">
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
                     <div className="flex items-center justify-between text-[11px] px-1 pt-0.5">
                       <span className="text-gray-500 dark:text-gray-400">
-                        {formData.brinco_matriz && matrizes.some((m: any) => isSameSearchText(m.brinco, formData.brinco_matriz)) ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-                            ✓ Matriz identificada no rebanho ({matrizes.find((m: any) => isSameSearchText(m.brinco, formData.brinco_matriz))?.raca || 'Nelore'})
-                          </span>
-                        ) : formData.brinco_matriz ? (
-                          <span className="text-amber-600 dark:text-amber-400 font-medium">
-                            ✏️ Brinco ainda não identificado no cadastro; cadastre o animal antes de salvar
-                          </span>
-                        ) : (
-                          'Digite o número do brinco ou escolha das sugestões do rebanho'
-                        )}
+                        {formData.brinco_matriz
+                          ? matrizes.some((m: Animal) => isSameSearchText(m.brinco, formData.brinco_matriz)) ? (
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                              ✓ Matriz identificada no rebanho ({matrizes.find((m: Animal) => isSameSearchText(m.brinco, formData.brinco_matriz))?.raca || 'Nelore'})
+                            </span>
+                          ) : (
+                            <span className="text-amber-600 dark:text-amber-400 font-medium">
+                              ✏️ Brinco ainda não identificado no cadastro; cadastre o animal antes de salvar
+                            </span>
+                          )
+                          : ultimaMatrizIdentificada ? (
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                              ✓ Matriz identificada no rebanho ({ultimaMatrizIdentificada.raca || 'Nelore'})
+                            </span>
+                          ) : (
+                            'Digite o número do brinco ou escolha das sugestões do rebanho'
+                          )}
                       </span>
                       <button
                         type="button"
@@ -957,7 +989,7 @@ export const ReprodutivoSlidePanel = ({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <label className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-                      {modoManualMontaMatriz ? 'Brinco da Matriz *' : `Vacas / Matrizes Selecionadas (${selectedCowIds.length} de ${matrizesDisponiveis.length}) *`}
+                      {modoManualMontaMatriz ? `Brinco da Matriz (${selectedCowIds.length} selecionada(s)) *` : `Vacas / Matrizes Selecionadas (${selectedCowIds.length} de ${matrizesDisponiveis.length}) *`}
                     </label>
                     <Button
                       type="button"
@@ -975,6 +1007,10 @@ export const ReprodutivoSlidePanel = ({
                         id="monta_matriz"
                         value={montaBrincoManual}
                         onChange={(val) => setMontaBrincoManual(val)}
+                        onSelectMatriz={(matriz) => {
+                          adicionarMatrizManual(matriz);
+                          setMontaBrincoManual('');
+                        }}
                         matrizes={matrizes}
                         placeholder="Digite o brinco da matriz cadastrada (Ex: 1042)"
                         optionSuffix={(matriz) => `- ${matriz.raca || 'Nelore'} (${matriz.status_reprodutivo || 'Solteira'})`}
@@ -982,18 +1018,34 @@ export const ReprodutivoSlidePanel = ({
                         testId="monta-matriz-sugestoes"
                         panelOpen={slideOpen}
                       />
+                      <div data-testid="matrizes-selecionadas" className="flex flex-wrap gap-2">
+                        {selectedCowIds.map((id: string) => matrizes.find((matriz: Animal) => matriz.id === id)).filter(Boolean).map((matriz: Animal) => (
+                          <span key={matriz.id} className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                            Brinco #{matriz.brinco}
+                            <button type="button" aria-label={`Remover brinco ${matriz.brinco}`} onClick={() => setSelectedCowIds((prev: string[]) => prev.filter((id) => id !== matriz.id))} className="rounded-full p-0.5 hover:bg-emerald-100 dark:hover:bg-emerald-900">
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
                       <div className="text-[11px] px-1 pt-0.5">
-                        {montaBrincoManual && matrizes.some((matriz: Animal) => isSameSearchText(matriz.brinco, montaBrincoManual)) ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                            ✓ Matriz identificada no rebanho ({matrizes.find((matriz: Animal) => isSameSearchText(matriz.brinco, montaBrincoManual))?.raca || 'Nelore'})
-                          </span>
-                        ) : montaBrincoManual ? (
-                          <span className="text-amber-600 dark:text-amber-400 font-medium">
-                            Brinco não encontrado no rebanho. Confira o número ou cadastre a matriz antes de salvar.
-                          </span>
-                        ) : (
-                          <span className="text-gray-500 dark:text-gray-400">Digite o brinco da matriz cadastrada.</span>
-                        )}
+                        {montaBrincoManual
+                          ? matrizes.some((matriz: Animal) => isSameSearchText(matriz.brinco, montaBrincoManual)) ? (
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                              ✓ Matriz identificada no rebanho ({matrizes.find((matriz: Animal) => isSameSearchText(matriz.brinco, montaBrincoManual))?.raca || 'Nelore'})
+                            </span>
+                          ) : (
+                            <span className="text-amber-600 dark:text-amber-400 font-medium">
+                              Brinco não encontrado no rebanho. Confira o número ou cadastre a matriz antes de salvar.
+                            </span>
+                          )
+                          : ultimaMatrizIdentificada ? (
+                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                              ✓ Matriz identificada no rebanho ({ultimaMatrizIdentificada.raca || 'Nelore'})
+                            </span>
+                          ) : (
+                            <span className="text-gray-500 dark:text-gray-400">Digite o brinco da matriz cadastrada.</span>
+                          )}
                       </div>
                     </div>
                   ) : (

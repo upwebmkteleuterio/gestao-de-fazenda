@@ -64,9 +64,9 @@ export const RelatorioPesagens: React.FC = () => {
     return linhas.length;
   }, [linhas]);
 
-  const toggleAnimal = (id: string) => {
+  const addAnimal = (id: string) => {
     setLinhas(null);
-    setAnimaisSelecionados((atual) => (atual.includes(id) ? atual.filter((item) => item !== id) : [...atual, id]));
+    setAnimaisSelecionados((atual) => (atual.includes(id) ? atual : [...atual, id]));
   };
 
   const toggleLote = (id: string) => {
@@ -122,6 +122,11 @@ export const RelatorioPesagens: React.FC = () => {
   }
 
   const animaisVisiveis = animaisEncontrados.slice(0, MAX_ANIMAIS_VISIVEIS);
+  const animaisSelecionadosVisiveis = animaisSelecionados.flatMap((id) => {
+    const animal = animais.find((item) => item.id === id);
+    return animal ? [animal] : [];
+  });
+  const animaisBuscaAdicionaveis = animaisVisiveis.filter((animal) => !animaisSelecionados.includes(animal.id));
 
   return (
     <div className="space-y-6">
@@ -169,7 +174,7 @@ export const RelatorioPesagens: React.FC = () => {
                     size="sm"
                     onClick={() => {
                       setLinhas(null);
-                      setAnimaisSelecionados(animaisEncontrados.map((animal) => animal.id));
+                      setAnimaisSelecionados((atual) => Array.from(new Set([...atual, ...animaisEncontrados.map((animal) => animal.id)])));
                     }}
                     disabled={animaisEncontrados.length === 0}
                   >
@@ -181,38 +186,55 @@ export const RelatorioPesagens: React.FC = () => {
                 </div>
               </div>
 
-              <div className="max-h-72 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-2 space-y-1">
-                {animaisVisiveis.length === 0 ? (
-                  <p className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">Nenhum animal encontrado para a busca.</p>
+              <div data-testid="relatorio-animais-selecionados" className="max-h-72 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-2 space-y-1">
+                {animaisSelecionadosVisiveis.length === 0 ? (
+                  <p className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">Nenhum animal selecionado ainda. Use a busca para adicionar.</p>
                 ) : (
-                  animaisVisiveis.map((animal) => {
-                    const marcado = animaisSelecionados.includes(animal.id);
-                    return (
-                      <label
-                        key={animal.id}
-                        className={`flex items-center justify-between gap-3 p-2.5 rounded-lg cursor-pointer text-xs font-medium border ${
-                          marcado
-                            ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                            : 'bg-gray-50/50 dark:bg-gray-800/40 border-transparent hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={marcado}
-                            onChange={() => toggleAnimal(animal.id)}
-                            className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
-                          />
-                          <span className="font-bold truncate">Brinco #{animal.brinco}</span>
-                          <span className="text-gray-400 truncate">{animal.raca || 'Nelore'}</span>
-                        </span>
+                  animaisSelecionadosVisiveis.map((animal) => (
+                    <div key={animal.id} className="flex items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-2.5 text-xs font-medium text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-bold">Brinco #{animal.brinco}</span>
+                        <span className="truncate text-gray-500 dark:text-gray-400">{animal.raca || 'Nelore'}</span>
                         <Badge variant="neutral">{animal.categoria}</Badge>
-                      </label>
-                    );
-                  })
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remover brinco ${animal.brinco}`}
+                        onClick={() => {
+                          setLinhas(null);
+                          setAnimaisSelecionados((atual) => atual.filter((id) => id !== animal.id));
+                        }}
+                        className="rounded-full p-1 text-gray-500 hover:bg-emerald-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-emerald-900"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))
                 )}
               </div>
-              {animaisEncontrados.length > MAX_ANIMAIS_VISIVEIS && (
+              {busca.trim() && (
+                <div data-testid="relatorio-animais-busca" className="max-h-72 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white p-2 space-y-1 dark:border-gray-800 dark:bg-gray-900">
+                  {animaisBuscaAdicionaveis.length === 0 ? (
+                    <p className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">Nenhum novo animal encontrado para adicionar.</p>
+                  ) : (
+                    animaisBuscaAdicionaveis.map((animal) => (
+                      <button
+                        key={animal.id}
+                        type="button"
+                        onClick={() => addAnimal(animal.id)}
+                        className="flex w-full items-center justify-between gap-3 rounded-lg border border-transparent bg-gray-50/50 p-2.5 text-left text-xs font-medium text-gray-700 hover:bg-gray-100 dark:bg-gray-800/40 dark:text-gray-300 dark:hover:bg-gray-800"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-bold">Brinco #{animal.brinco}</span>
+                          <span className="truncate text-gray-500 dark:text-gray-400">{animal.raca || 'Nelore'}</span>
+                        </span>
+                        <Badge variant="neutral">{animal.categoria}</Badge>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+              {busca.trim() && animaisEncontrados.length > MAX_ANIMAIS_VISIVEIS && (
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   Mostrando {MAX_ANIMAIS_VISIVEIS} de {animaisEncontrados.length} animais. Refine a busca para ver os demais
                   (ou use "Selecionar todos" para incluir todos os encontrados).

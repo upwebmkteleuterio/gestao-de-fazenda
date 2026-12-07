@@ -8,6 +8,7 @@ type MatrizSearchInputProps = {
   id: string;
   value: string;
   onChange: (value: string) => void;
+  onSelectMatriz?: (matriz: Animal) => void;
   matrizes: Animal[];
   placeholder: string;
   optionSuffix: (matriz: Animal) => string;
@@ -21,6 +22,7 @@ export const MatrizSearchInput: React.FC<MatrizSearchInputProps> = ({
   id,
   value,
   onChange,
+  onSelectMatriz,
   matrizes,
   placeholder,
   optionSuffix,
@@ -58,7 +60,8 @@ export const MatrizSearchInput: React.FC<MatrizSearchInputProps> = ({
   }, [dropdownOpen]);
 
   const selectMatriz = (matriz: Animal) => {
-    onChange(matriz.brinco);
+    if (onSelectMatriz) onSelectMatriz(matriz);
+    else onChange(matriz.brinco);
     setDropdownOpen(false);
   };
 

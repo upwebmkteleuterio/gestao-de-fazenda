@@ -355,7 +355,10 @@ export const PesagensPage: React.FC = () => {
             options={[
               { label: 'Todos os Tipos', value: 'all' },
               { label: 'Vaca', value: 'vaca' },
+              { label: 'Novilha', value: 'novilha' },
+              { label: 'Bezerra', value: 'bezerra' },
               { label: 'Bezerro', value: 'bezerro' },
+              { label: 'Garrote', value: 'garrote' },
               { label: 'Touro', value: 'touro' },
 
             ]}

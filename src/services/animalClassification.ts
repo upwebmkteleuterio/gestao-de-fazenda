@@ -14,6 +14,12 @@ export const calculateAnimalAgeMonths = (birthDate?: string): number => {
   return Math.max(0, months);
 };
 
+export const normalizeAnimalType = (animal: Partial<Animal>): TipoAnimal => {
+  const tipo = animal.tipo_animal;
+  const validos: TipoAnimal[] = ['vaca', 'touro', 'bezerra', 'bezerro', 'novilha', 'garrote'];
+  return tipo && validos.includes(tipo) ? tipo : classifyAnimalType(animal);
+};
+
 export const classifyAnimalType = (
   animal: Partial<Animal>,
   context: AnimalContext | boolean = Boolean(animal.filhos_ids?.length),

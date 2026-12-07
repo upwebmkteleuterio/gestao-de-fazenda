@@ -20,7 +20,7 @@ interface AnimalAvatarProps {
 }
 
 export const AnimalAvatar: React.FC<AnimalAvatarProps> = ({ tipo }) => {
-  const avatar = tipo ? ANIMAL_AVATARS[tipo] : ANIMAL_AVATARS.vaca;
+  const avatar = (tipo && ANIMAL_AVATARS[tipo]) || ANIMAL_AVATARS.vaca;
 
   return (
     <div className="flex justify-center" aria-label={`Avatar de ${avatar.label}`}>
