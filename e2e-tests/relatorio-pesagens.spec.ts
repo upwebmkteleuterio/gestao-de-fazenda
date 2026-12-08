@@ -14,9 +14,9 @@ const toDateInput = (data: Date): string => (
 
 /**
  * O cliente pediu um relatório de pesagens que possa ser tirado por animais individuais ou por
- * lote, mostrando as duas últimas pesagens com as datas e o GMD.
+ * lote, mostrando as TRÊS últimas pesagens com as datas e o GMD do período.
  */
-test('gerar relatório de pesagens com as duas últimas pesagens e o GMD', async ({ page }) => {
+test('gerar relatório de pesagens com as três últimas pesagens e o GMD', async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page);
 
@@ -24,6 +24,8 @@ test('gerar relatório de pesagens com as duas últimas pesagens e o GMD', async
   const hoje = new Date();
   const dataAnterior = new Date();
   dataAnterior.setDate(dataAnterior.getDate() - 30);
+  const dataIntermediaria = new Date();
+  dataIntermediaria.setDate(dataIntermediaria.getDate() - 15);
 
   await page.goto('/animais');
   await page.getByRole('button', { name: 'Cadastrar Animal' }).click();
@@ -44,6 +46,7 @@ test('gerar relatório de pesagens com as duas últimas pesagens e o GMD', async
   };
 
   await registrarPesagem(toDateInput(dataAnterior), '200');
+  await registrarPesagem(toDateInput(dataIntermediaria), '230');
   await registrarPesagem(toDateInput(hoje), '260');
 
   await page.goto('/relatorios?tab=pesagens');
@@ -53,10 +56,13 @@ test('gerar relatório de pesagens com as duas últimas pesagens e o GMD', async
 
   const linha = page.getByRole('row', { name: brincoRegex(brinco) });
   await expect(linha).toBeVisible({ timeout: 45000 });
+  // As três últimas pesagens aparecem, da mais antiga para a mais recente.
   await expect(linha).toContainText('200 kg');
+  await expect(linha).toContainText('230 kg');
   await expect(linha).toContainText('260 kg');
   // (260 - 200) kg em 30 dias = 2,00 kg/dia.
   await expect(linha).toContainText('2,00 kg/dia');
+  await expect(linha).toContainText('30 dias');
 
   await page.goto('/animais');
   await page.locator('#search-animais').fill(brinco);

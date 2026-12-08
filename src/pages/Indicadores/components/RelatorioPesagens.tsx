@@ -44,9 +44,12 @@ export const RelatorioPesagens: React.FC = () => {
 
   const animaisEncontrados = useMemo(() => {
     const termo = busca.trim();
-    const lista = termo ? animais.filter((animal) => matchesSearchTerm(animal.brinco, termo)) : animais;
+    const idsComPesagem = new Set(pesagens.map((pesagem) => pesagem.animal_id));
+    const lista = animais.filter((animal) => (
+      idsComPesagem.has(animal.id) && (!termo || matchesSearchTerm(animal.brinco, termo))
+    ));
     return [...lista].sort((a, b) => a.brinco.localeCompare(b.brinco, 'pt-BR', { numeric: true }));
-  }, [animais, busca]);
+  }, [animais, busca, pesagens]);
 
   const idsPorLote = useMemo(() => {
     const mapa = new Map<string, string[]>();
@@ -132,7 +135,7 @@ export const RelatorioPesagens: React.FC = () => {
     <div className="space-y-6">
       <Card
         title="Relatório de Pesagens"
-        subtitle="Escolha os animais individualmente ou por lote criado. O relatório mostra as duas últimas pesagens com as datas e o GMD."
+        subtitle="Escolha os animais individualmente ou por lote criado. O relatório mostra as três últimas pesagens; o GMD considera o intervalo entre a mais antiga e a mais recente exibidas."
       >
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
@@ -212,29 +215,31 @@ export const RelatorioPesagens: React.FC = () => {
                   ))
                 )}
               </div>
-              {busca.trim() && (
-                <div data-testid="relatorio-animais-busca" className="max-h-72 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white p-2 space-y-1 dark:border-gray-800 dark:bg-gray-900">
-                  {animaisBuscaAdicionaveis.length === 0 ? (
-                    <p className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">Nenhum novo animal encontrado para adicionar.</p>
-                  ) : (
-                    animaisBuscaAdicionaveis.map((animal) => (
-                      <button
-                        key={animal.id}
-                        type="button"
-                        onClick={() => addAnimal(animal.id)}
-                        className="flex w-full items-center justify-between gap-3 rounded-lg border border-transparent bg-gray-50/50 p-2.5 text-left text-xs font-medium text-gray-700 hover:bg-gray-100 dark:bg-gray-800/40 dark:text-gray-300 dark:hover:bg-gray-800"
-                      >
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate font-bold">Brinco #{animal.brinco}</span>
-                          <span className="truncate text-gray-500 dark:text-gray-400">{animal.raca || 'Nelore'}</span>
-                        </span>
-                        <Badge variant="neutral">{animal.categoria}</Badge>
-                      </button>
-                    ))
-                  )}
-                </div>
-              )}
-              {busca.trim() && animaisEncontrados.length > MAX_ANIMAIS_VISIVEIS && (
+              <div data-testid="relatorio-animais-busca" className="max-h-72 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white p-2 space-y-1 dark:border-gray-800 dark:bg-gray-900">
+                {animaisBuscaAdicionaveis.length === 0 ? (
+                  <p className="p-4 text-center text-sm text-gray-500 dark:text-gray-400">
+                    {busca.trim()
+                      ? 'Nenhum animal com pesagens encontrado para adicionar.'
+                      : 'Nenhum animal com pesagens registradas para adicionar.'}
+                  </p>
+                ) : (
+                  animaisBuscaAdicionaveis.map((animal) => (
+                    <button
+                      key={animal.id}
+                      type="button"
+                      onClick={() => addAnimal(animal.id)}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-transparent bg-gray-50/50 p-2.5 text-left text-xs font-medium text-gray-700 hover:bg-gray-100 dark:bg-gray-800/40 dark:text-gray-300 dark:hover:bg-gray-800"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-bold">Brinco #{animal.brinco}</span>
+                        <span className="truncate text-gray-500 dark:text-gray-400">{animal.raca || 'Nelore'}</span>
+                      </span>
+                      <Badge variant="neutral">{animal.categoria}</Badge>
+                    </button>
+                  ))
+                )}
+              </div>
+              {animaisEncontrados.length > MAX_ANIMAIS_VISIVEIS && (
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   Mostrando {MAX_ANIMAIS_VISIVEIS} de {animaisEncontrados.length} animais. Refine a busca para ver os demais
                   (ou use "Selecionar todos" para incluir todos os encontrados).
@@ -298,7 +303,7 @@ export const RelatorioPesagens: React.FC = () => {
       {linhas && (
         <Card
           title={`Pesagens por animal (${totalComPesagem})`}
-          subtitle="Duas últimas pesagens de cada animal, com as datas e o ganho médio diário (GMD)."
+          subtitle="Três últimas pesagens de cada animal; o GMD considera o intervalo entre a mais antiga e a mais recente exibidas."
           action={
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" size="sm" icon={Printer} onClick={() => setModalOpen(true)}>
@@ -313,8 +318,9 @@ export const RelatorioPesagens: React.FC = () => {
                 <tr className="text-left border-b border-gray-200 dark:border-gray-700">
                   <th className="py-2">Brinco</th>
                   <th className="py-2">Cat.</th>
-                  <th className="py-2">Pesagem anterior</th>
-                  <th className="py-2">Última pesagem</th>
+                  <th className="py-2">Pesagem 1</th>
+                  <th className="py-2">Pesagem 2</th>
+                  <th className="py-2">Pesagem 3</th>
                   <th className="py-2 text-right">Intervalo</th>
                   <th className="py-2 text-right">GMD</th>
                 </tr>
@@ -322,7 +328,7 @@ export const RelatorioPesagens: React.FC = () => {
               <tbody>
                 {linhas.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-6 text-center text-gray-500 dark:text-gray-400">
+                    <td colSpan={7} className="py-6 text-center text-gray-500 dark:text-gray-400">
                       Nenhum animal selecionado possui pesagens registradas.
                     </td>
                   </tr>
@@ -331,12 +337,16 @@ export const RelatorioPesagens: React.FC = () => {
                     <tr key={linha.animalId} className="border-b border-gray-100 dark:border-gray-800">
                       <td className="py-2 font-mono font-bold">{linha.brinco}</td>
                       <td className="py-2">{linha.categoria}</td>
-                      <td className="py-2">
-                        {formatarData(linha.penultima?.data_pesagem)} • {formatarPeso(linha.penultima?.peso_kg)}
-                      </td>
-                      <td className="py-2">
-                        {formatarData(linha.ultima?.data_pesagem)} • {formatarPeso(linha.ultima?.peso_kg)}
-                      </td>
+                      {([0, 1, 2] as const).map((indice) => {
+                        const pesagem = linha.pesagens[indice];
+                        return (
+                          <td key={indice} className="py-2">
+                            {pesagem
+                              ? `${formatarData(pesagem.data_pesagem)} • ${formatarPeso(pesagem.peso_kg)}`
+                              : '-'}
+                          </td>
+                        );
+                      })}
                       <td className="py-2 text-right">{linha.dias === undefined ? '-' : `${linha.dias} dias`}</td>
                       <td className="py-2 text-right font-semibold">
                         {linha.gmd === undefined ? '-' : formatarGmd(linha.gmd)}
@@ -380,7 +390,7 @@ export const RelatorioPesagens: React.FC = () => {
                   </div>
                   <div>
                     <h1 className="text-2xl font-black uppercase"><FarmNameText /></h1>
-                    <p className="text-xs text-gray-600">Relatório de Pesagens e Ganho Médio Diário (GMD)</p>
+                    <p className="text-xs text-gray-600">Três últimas pesagens por animal; GMD entre a mais antiga e a mais recente exibidas.</p>
                   </div>
                 </div>
                 <div className="text-right text-xs text-gray-600">
@@ -394,9 +404,10 @@ export const RelatorioPesagens: React.FC = () => {
                   <tr className="bg-gray-100">
                     <th className="p-2 text-left">Brinco</th>
                     <th className="p-2 text-left">Cat.</th>
-                    <th className="p-2 text-left">Pesagem anterior</th>
-                    <th className="p-2 text-left">Última pesagem</th>
-                    <th className="p-2 text-right">Dias</th>
+                    <th className="p-2 text-left">Pesagem 1</th>
+                    <th className="p-2 text-left">Pesagem 2</th>
+                    <th className="p-2 text-left">Pesagem 3</th>
+                    <th className="p-2 text-right">Intervalo (dias)</th>
                     <th className="p-2 text-right">GMD</th>
                   </tr>
                 </thead>
@@ -405,8 +416,16 @@ export const RelatorioPesagens: React.FC = () => {
                     <tr key={linha.animalId} className="border-t">
                       <td className="p-2 font-mono">{linha.brinco}</td>
                       <td className="p-2">{linha.categoria}</td>
-                      <td className="p-2">{formatarData(linha.penultima?.data_pesagem)} • {formatarPeso(linha.penultima?.peso_kg)}</td>
-                      <td className="p-2">{formatarData(linha.ultima?.data_pesagem)} • {formatarPeso(linha.ultima?.peso_kg)}</td>
+                      {([0, 1, 2] as const).map((indice) => {
+                        const pesagem = linha.pesagens[indice];
+                        return (
+                          <td key={indice} className="p-2">
+                            {pesagem
+                              ? `${formatarData(pesagem.data_pesagem)} • ${formatarPeso(pesagem.peso_kg)}`
+                              : '-'}
+                          </td>
+                        );
+                      })}
                       <td className="p-2 text-right">{linha.dias === undefined ? '-' : linha.dias}</td>
                       <td className="p-2 text-right">{formatarGmd(linha.gmd)}</td>
                     </tr>

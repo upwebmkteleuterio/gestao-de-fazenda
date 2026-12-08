@@ -4,13 +4,11 @@ export type PesagemReportRow = {
   animalId: string;
   brinco: string;
   categoria: string;
-  /** Pesagem mais recente do animal. */
-  ultima?: Pesagem;
-  /** Pesagem imediatamente anterior à mais recente. */
-  penultima?: Pesagem;
-  /** Ganho médio diário entre as duas últimas pesagens (kg/dia). */
+  /** Até três pesagens mais recentes, da mais antiga para a mais recente. */
+  pesagens: Pesagem[];
+  /** Ganho médio diário entre a pesagem mais antiga e a mais recente exibidas (kg/dia). */
   gmd?: number;
-  /** Dias entre as duas últimas pesagens. */
+  /** Dias entre a pesagem mais antiga e a mais recente exibidas. */
   dias?: number;
 };
 
@@ -22,8 +20,9 @@ const ordenarPorData = (a: Pesagem, b: Pesagem): number => {
 };
 
 /**
- * Monta o relatório de pesagens: para cada animal selecionado, as DUAS últimas pesagens
- * (com as datas) e o GMD entre elas. Animais sem nenhuma pesagem ficam de fora.
+ * Monta o relatório de pesagens: para cada animal selecionado, até as TRÊS últimas pesagens
+ * (com as datas), da mais antiga para a mais recente, e o GMD entre as exibidas.
+ * Animais sem nenhuma pesagem ficam de fora.
  */
 export const buildPesagemRows = (
   animais: Animal[],
@@ -42,25 +41,28 @@ export const buildPesagemRows = (
     .map((id) => animais.find((animal) => animal.id === id))
     .filter((animal): animal is Animal => Boolean(animal))
     .map((animal) => {
-      const lista = [...(porAnimal.get(animal.id) ?? [])].sort(ordenarPorData);
-      const [ultima, penultima] = lista;
-      const dias = ultima && penultima
-        ? Math.round((toTimestamp(ultima.data_pesagem) - toTimestamp(penultima.data_pesagem)) / 86400000)
+      const pesagensExibidas = [...(porAnimal.get(animal.id) ?? [])]
+        .sort(ordenarPorData)
+        .slice(0, 3)
+        .reverse();
+      const maisAntiga = pesagensExibidas[0];
+      const maisRecente = pesagensExibidas[pesagensExibidas.length - 1];
+      const dias = maisAntiga && maisRecente
+        ? Math.round((toTimestamp(maisRecente.data_pesagem) - toTimestamp(maisAntiga.data_pesagem)) / 86400000)
         : undefined;
-      const gmd = ultima && penultima && dias !== undefined && dias > 0
-        ? Number(((ultima.peso_kg - penultima.peso_kg) / dias).toFixed(2))
+      const gmd = maisAntiga && maisRecente && dias !== undefined && dias > 0
+        ? Number(((maisRecente.peso_kg - maisAntiga.peso_kg) / dias).toFixed(2))
         : undefined;
       return {
         animalId: animal.id,
         brinco: animal.brinco,
         categoria: animal.categoria,
-        ultima,
-        penultima,
+        pesagens: pesagensExibidas,
         gmd,
         dias,
       };
     })
-    .filter((linha) => Boolean(linha.ultima))
+    .filter((linha) => linha.pesagens.length > 0)
     .sort((a, b) => a.brinco.localeCompare(b.brinco, 'pt-BR', { numeric: true }));
 };
 
