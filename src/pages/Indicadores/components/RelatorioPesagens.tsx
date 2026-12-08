@@ -17,6 +17,7 @@ import {
   formatarData,
   formatarGmd,
   formatarPeso,
+  GmdBase,
   PesagemReportRow,
 } from '../utils/pesagensReportUtils';
 
@@ -34,6 +35,7 @@ export const RelatorioPesagens: React.FC = () => {
   const [busca, setBusca] = useState('');
   const [animaisSelecionados, setAnimaisSelecionados] = useState<string[]>([]);
   const [lotesSelecionados, setLotesSelecionados] = useState<string[]>([]);
+  const [gmdBase, setGmdBase] = useState<GmdBase>('periodo');
   const [linhas, setLinhas] = useState<PesagemReportRow[] | null>(null);
   const [gerando, setGerando] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -80,10 +82,15 @@ export const RelatorioPesagens: React.FC = () => {
   const gerarRelatorio = () => {
     setGerando(true);
     try {
-      setLinhas(buildPesagemRows(animais, pesagens, idsSelecionados));
+      setLinhas(buildPesagemRows(animais, pesagens, idsSelecionados, gmdBase));
     } finally {
       setGerando(false);
     }
+  };
+
+  const alterarGmdBase = (base: GmdBase) => {
+    setGmdBase(base);
+    if (linhas !== null) setLinhas(buildPesagemRows(animais, pesagens, idsSelecionados, base));
   };
 
   const handlePrint = () => {
@@ -135,7 +142,7 @@ export const RelatorioPesagens: React.FC = () => {
     <div className="space-y-6">
       <Card
         title="Relatório de Pesagens"
-        subtitle="Escolha os animais individualmente ou por lote criado. O relatório mostra as três últimas pesagens; o GMD considera o intervalo entre a mais antiga e a mais recente exibidas."
+        subtitle="Escolha os animais individualmente ou por lote criado. O relatório mostra as três últimas pesagens; escolha se o GMD considera as duas últimas ou o período entre a mais antiga e a mais recente exibidas."
       >
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2">
@@ -281,7 +288,28 @@ export const RelatorioPesagens: React.FC = () => {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">Cálculo do GMD</span>
+              <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-1 rounded-xl text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => alterarGmdBase('ultimas2')}
+                  aria-pressed={gmdBase === 'ultimas2'}
+                  className={`px-4 py-2 rounded-lg ${gmdBase === 'ultimas2' ? 'bg-white dark:bg-gray-700 text-emerald-700 shadow-sm' : 'text-gray-600 dark:text-gray-300'}`}
+                >
+                  2 últimas pesagens
+                </button>
+                <button
+                  type="button"
+                  onClick={() => alterarGmdBase('periodo')}
+                  aria-pressed={gmdBase === 'periodo'}
+                  className={`px-4 py-2 rounded-lg ${gmdBase === 'periodo' ? 'bg-white dark:bg-gray-700 text-emerald-700 shadow-sm' : 'text-gray-600 dark:text-gray-300'}`}
+                >
+                  Período (3 últimas)
+                </button>
+              </div>
+            </div>
             <Button
               variant="primary"
               icon={Scale}
@@ -303,7 +331,7 @@ export const RelatorioPesagens: React.FC = () => {
       {linhas && (
         <Card
           title={`Pesagens por animal (${totalComPesagem})`}
-          subtitle="Três últimas pesagens de cada animal; o GMD considera o intervalo entre a mais antiga e a mais recente exibidas."
+          subtitle={`Três últimas pesagens de cada animal; GMD: ${gmdBase === 'ultimas2' ? '2 últimas pesagens' : 'período (3 últimas)'}.`}
           action={
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" size="sm" icon={Printer} onClick={() => setModalOpen(true)}>
@@ -390,7 +418,8 @@ export const RelatorioPesagens: React.FC = () => {
                   </div>
                   <div>
                     <h1 className="text-2xl font-black uppercase"><FarmNameText /></h1>
-                    <p className="text-xs text-gray-600">Três últimas pesagens por animal; GMD entre a mais antiga e a mais recente exibidas.</p>
+                    <p className="text-xs text-gray-600">Três últimas pesagens por animal.</p>
+                    <p className="text-xs text-gray-600">GMD: {gmdBase === 'ultimas2' ? '2 últimas pesagens' : 'período (3 últimas)'}.</p>
                   </div>
                 </div>
                 <div className="text-right text-xs text-gray-600">

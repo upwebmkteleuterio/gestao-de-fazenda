@@ -46,7 +46,7 @@ test('gerar relatório de pesagens com as três últimas pesagens e o GMD', asyn
   };
 
   await registrarPesagem(toDateInput(dataAnterior), '200');
-  await registrarPesagem(toDateInput(dataIntermediaria), '230');
+  await registrarPesagem(toDateInput(dataIntermediaria), '250');
   await registrarPesagem(toDateInput(hoje), '260');
 
   await page.goto('/relatorios?tab=pesagens');
@@ -58,11 +58,16 @@ test('gerar relatório de pesagens com as três últimas pesagens e o GMD', asyn
   await expect(linha).toBeVisible({ timeout: 45000 });
   // As três últimas pesagens aparecem, da mais antiga para a mais recente.
   await expect(linha).toContainText('200 kg');
-  await expect(linha).toContainText('230 kg');
+  await expect(linha).toContainText('250 kg');
   await expect(linha).toContainText('260 kg');
-  // (260 - 200) kg em 30 dias = 2,00 kg/dia.
+  // Padrão (período): (260 - 200) kg em 30 dias = 2,00 kg/dia.
   await expect(linha).toContainText('2,00 kg/dia');
   await expect(linha).toContainText('30 dias');
+
+  // Trocar a opção recalcula o relatório já gerado: (260 - 250) kg em 15 dias = 0,67 kg/dia.
+  await page.getByRole('button', { name: '2 últimas pesagens' }).click();
+  await expect(linha).toContainText('0,67 kg/dia');
+  await expect(linha).toContainText('15 dias');
 
   await page.goto('/animais');
   await page.locator('#search-animais').fill(brinco);

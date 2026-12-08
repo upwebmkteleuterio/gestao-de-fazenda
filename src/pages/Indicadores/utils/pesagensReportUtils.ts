@@ -1,14 +1,16 @@
 import { Animal, Pesagem } from '@/types/database';
 
+export type GmdBase = 'periodo' | 'ultimas2';
+
 export type PesagemReportRow = {
   animalId: string;
   brinco: string;
   categoria: string;
   /** Até três pesagens mais recentes, da mais antiga para a mais recente. */
   pesagens: Pesagem[];
-  /** Ganho médio diário entre a pesagem mais antiga e a mais recente exibidas (kg/dia). */
+  /** Ganho médio diário conforme a base de cálculo selecionada (kg/dia). */
   gmd?: number;
-  /** Dias entre a pesagem mais antiga e a mais recente exibidas. */
+  /** Dias entre as pesagens usadas na base de cálculo selecionada. */
   dias?: number;
 };
 
@@ -21,13 +23,14 @@ const ordenarPorData = (a: Pesagem, b: Pesagem): number => {
 
 /**
  * Monta o relatório de pesagens: para cada animal selecionado, até as TRÊS últimas pesagens
- * (com as datas), da mais antiga para a mais recente, e o GMD entre as exibidas.
+ * (com as datas), da mais antiga para a mais recente, e o GMD conforme a base selecionada.
  * Animais sem nenhuma pesagem ficam de fora.
  */
 export const buildPesagemRows = (
   animais: Animal[],
   pesagens: Pesagem[],
   animalIds: readonly string[],
+  gmdBase: GmdBase = 'periodo',
 ): PesagemReportRow[] => {
   const porAnimal = new Map<string, Pesagem[]>();
   pesagens.forEach((pesagem) => {
@@ -45,13 +48,16 @@ export const buildPesagemRows = (
         .sort(ordenarPorData)
         .slice(0, 3)
         .reverse();
-      const maisAntiga = pesagensExibidas[0];
-      const maisRecente = pesagensExibidas[pesagensExibidas.length - 1];
-      const dias = maisAntiga && maisRecente
-        ? Math.round((toTimestamp(maisRecente.data_pesagem) - toTimestamp(maisAntiga.data_pesagem)) / 86400000)
+      const pesagemInicial = gmdBase === 'ultimas2'
+        ? pesagensExibidas[pesagensExibidas.length - 2]
+        : pesagensExibidas[0];
+      const pesagemFinal = pesagensExibidas[pesagensExibidas.length - 1];
+      const intervaloDias = pesagemInicial && pesagemFinal
+        ? Math.round((toTimestamp(pesagemFinal.data_pesagem) - toTimestamp(pesagemInicial.data_pesagem)) / 86400000)
         : undefined;
-      const gmd = maisAntiga && maisRecente && dias !== undefined && dias > 0
-        ? Number(((maisRecente.peso_kg - maisAntiga.peso_kg) / dias).toFixed(2))
+      const dias = intervaloDias !== undefined && intervaloDias > 0 ? intervaloDias : undefined;
+      const gmd = pesagemInicial && pesagemFinal && dias !== undefined
+        ? Number(((pesagemFinal.peso_kg - pesagemInicial.peso_kg) / dias).toFixed(2))
         : undefined;
       return {
         animalId: animal.id,
