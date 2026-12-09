@@ -128,6 +128,8 @@ export interface EventoReproducao {
     d10?: string;
     touro?: string;
     touro_id?: string;
+    touros?: string[];
+    touros_ids?: string[];
     tipo_semen?: string;
     condicao_corporal?: string;
     data_ultrassom?: string;

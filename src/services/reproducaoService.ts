@@ -527,7 +527,12 @@ const readRecentWindow = async (
       if (filters?.dataEspecifica && evento.data_principal !== filters.dataEspecifica) return false;
       if (filters?.dataInicio && evento.data_principal < filters.dataInicio) return false;
       if (filters?.dataFim && evento.data_principal > filters.dataFim) return false;
-      if (filters?.touro && filters.touro !== 'all' && evento.dados_protocolo?.touro !== filters.touro) return false;
+      if (filters?.touro && filters.touro !== 'all') {
+        const normalizedFilter = filters.touro.replace(/\s/g, '').toUpperCase();
+        const matchesTouro = [evento.dados_protocolo?.touro, ...(evento.dados_protocolo?.touros || [])]
+          .some((value) => typeof value === 'string' && value.replace(/\s/g, '').toUpperCase() === normalizedFilter);
+        if (!matchesTouro) return false;
+      }
       if (filters?.protocolo && filters.protocolo !== 'all' && evento.tipo_protocolo !== filters.protocolo) return false;
       if (filters?.resultadoDg && filters.resultadoDg !== 'all') {
         if (filters.resultadoDg === 'pendente' && evento.resultado_dg !== undefined) return false;

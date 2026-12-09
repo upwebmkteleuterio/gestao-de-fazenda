@@ -59,8 +59,9 @@ test('buscar touro pelo brinco e salvar a Monta Natural vinculada ao animal', as
     const sugestoes = page.getByTestId('monta-touro-sugestoes');
     await expect(sugestoes).toBeVisible();
     await sugestoes.getByRole('option', { name: brincoRegex(touroBrinco) }).click();
-    await expect(page.getByText('✓ Touro identificado no rebanho')).toBeVisible();
-    await expect(page.locator('#monta_touro')).toHaveValue(touroBrinco);
+    // Ao escolher a sugestão o touro vira etiqueta e o campo esvazia, liberando o próximo.
+    await expect(page.locator('#monta_touro')).toHaveValue('');
+    await expect(page.getByTestId('monta-touros-selecionados')).toContainText(`Brinco #${touroBrinco}`);
 
     await page.getByRole('button', { name: 'Salvar Lançamento' }).click();
     await expect(page.getByText(/1 registro\(s\) de Monta Natural lançado\(s\) com sucesso!/)).toBeVisible({ timeout: 45_000 });

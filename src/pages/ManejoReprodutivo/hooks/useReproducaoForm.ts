@@ -57,6 +57,7 @@ export const useReproducaoForm = ({
     dg_radio: DGToqueResultado;
     nome_touro_monta: string;
     touro_monta_id: string;
+    touros_monta: { brinco: string; id: string }[];
     doadora: string;
     tipo_embriao: string;
     receptora: string;
@@ -79,6 +80,7 @@ export const useReproducaoForm = ({
     dg_radio: 'pendente',
     nome_touro_monta: '',
     touro_monta_id: '',
+    touros_monta: [],
     doadora: '',
     tipo_embriao: 'Vitrificado FIV',
     receptora: '',
@@ -115,6 +117,34 @@ export const useReproducaoForm = ({
     ));
     return { value: linkedBull?.brinco || touro || '', id: linkedBull?.id || touroId || '' };
   };
+  const getMontaBulls = (evento: EventoReproducao) => {
+    const touros = evento.dados_protocolo?.touros;
+    if (touros) {
+      return touros.map((brinco, index) => ({
+        brinco,
+        id: evento.dados_protocolo?.touros_ids?.[index] || '',
+      }));
+    }
+    const touro = getMontaBullValue(evento.dados_protocolo?.touro, evento.dados_protocolo?.touro_id);
+    return touro.value ? [{ brinco: touro.value, id: touro.id }] : [];
+  };
+  const adicionarTouroMonta = (brinco: string, id = '') => {
+    const trimmedBrinco = brinco.trim();
+    if (!trimmedBrinco) return;
+    const normalizedBrinco = trimmedBrinco.replace(/\s/g, '').toUpperCase();
+    setFormData((current) => current.touros_monta.some(
+      (touro) => touro.brinco.replace(/\s/g, '').toUpperCase() === normalizedBrinco,
+    ) ? current : { ...current, touros_monta: [...current.touros_monta, { brinco: trimmedBrinco, id }] });
+  };
+  const removerTouroMonta = (brinco: string) => {
+    const normalizedBrinco = brinco.replace(/\s/g, '').toUpperCase();
+    setFormData((current) => ({
+      ...current,
+      touros_monta: current.touros_monta.filter(
+        (touro) => touro.brinco.replace(/\s/g, '').toUpperCase() !== normalizedBrinco,
+      ),
+    }));
+  };
 
   // Abertura do Slide Panel para Novo Registro
   const handleOpenCreate = () => {
@@ -138,6 +168,7 @@ export const useReproducaoForm = ({
       dg_radio: 'pendente',
       nome_touro_monta: '',
       touro_monta_id: '',
+      touros_monta: [],
       doadora: '',
       tipo_embriao: 'Vitrificado FIV',
       receptora: firstMatriz?.brinco || '',
@@ -162,7 +193,6 @@ export const useReproducaoForm = ({
       ? ev.dados_protocolo.dias_gestacao_previsao
       : 300;
     const previsaoParto = ev.previsao_parto || (typeof dias === 'number' ? calcularPrevisaoParto(baseDate, dias) : '');
-    const montaBull = getMontaBullValue(ev.dados_protocolo?.touro, ev.dados_protocolo?.touro_id);
 
     setFormData({
       animal_id: ev.animal_id,
@@ -176,8 +206,9 @@ export const useReproducaoForm = ({
       condicao_corporal: ev.dados_protocolo?.condicao_corporal || '',
       data_ultrassom: ev.dados_protocolo?.data_ultrassom || '',
       dg_radio: ev.resultado_dg || 'pendente',
-      nome_touro_monta: montaBull.value,
-      touro_monta_id: montaBull.id,
+      nome_touro_monta: '',
+      touro_monta_id: '',
+      touros_monta: getMontaBulls(ev),
       doadora: ev.dados_protocolo?.doadora || '',
       tipo_embriao: ev.dados_protocolo?.tipo_embriao || '',
       receptora: ev.dados_protocolo?.receptora || ev.brinco_matriz,
@@ -202,7 +233,6 @@ export const useReproducaoForm = ({
       ? ev.dados_protocolo.dias_gestacao_previsao
       : 300;
     const previsaoParto = ev.previsao_parto || (typeof dias === 'number' ? calcularPrevisaoParto(baseDate, dias) : '');
-    const montaBull = getMontaBullValue(ev.dados_protocolo?.touro, ev.dados_protocolo?.touro_id);
 
     setFormData({
       animal_id: ev.animal_id,
@@ -216,8 +246,9 @@ export const useReproducaoForm = ({
       condicao_corporal: ev.dados_protocolo?.condicao_corporal || '',
       data_ultrassom: ev.dados_protocolo?.data_ultrassom || '',
       dg_radio: ev.resultado_dg || 'pendente',
-      nome_touro_monta: montaBull.value,
-      touro_monta_id: montaBull.id,
+      nome_touro_monta: '',
+      touro_monta_id: '',
+      touros_monta: getMontaBulls(ev),
       doadora: ev.dados_protocolo?.doadora || '',
       tipo_embriao: ev.dados_protocolo?.tipo_embriao || '',
       receptora: ev.dados_protocolo?.receptora || ev.brinco_matriz,
@@ -255,16 +286,36 @@ export const useReproducaoForm = ({
 
     try {
       if (activeTab === 'monta_natural') {
+        // O touro digitado que ainda não virou etiqueta entra no lançamento ao salvar, para o
+        // fluxo antigo (digitar o brinco e salvar direto) continuar funcionando.
+        const touroPendente = formData.nome_touro_monta.trim();
+        const normalizar = (valor: string) => valor.replace(/\s/g, '').toUpperCase();
+        const tourosMonta = touroPendente && !formData.touros_monta.some(
+          (touro) => normalizar(touro.brinco) === normalizar(touroPendente),
+        )
+          ? [...formData.touros_monta, { brinco: touroPendente, id: formData.touro_monta_id }]
+          : formData.touros_monta;
+        if (slideMode !== 'edit' && tourosMonta.length === 0) {
+          showToast('Informe ao menos um touro para registrar a Monta Natural.', 'error');
+          return;
+        }
+        const touros = tourosMonta.map((touro) => touro.brinco);
+        const tourosIds = tourosMonta.map((touro) => touro.id).filter(Boolean);
+        const touroId = tourosMonta.find((touro) => touro.id)?.id;
+        const dadosProtocolo = {
+          touro: touros.join(', '),
+          touros,
+          ...(touroId ? { touro_id: touroId } : {}),
+          touros_ids: tourosIds,
+          observacoes: formData.observacoes,
+        };
+
         if (slideMode === 'edit' && selectedEvento) {
           await updateEvento({
             id: selectedEvento.id,
             updates: {
               data_principal: formData.data_principal,
-              dados_protocolo: {
-                touro: formData.nome_touro_monta,
-                ...(formData.touro_monta_id ? { touro_id: formData.touro_monta_id } : {}),
-                observacoes: formData.observacoes,
-              },
+              dados_protocolo: dadosProtocolo,
             },
           });
           showToast('Registro de Monta Natural atualizado!');
@@ -284,11 +335,7 @@ export const useReproducaoForm = ({
             brinco_matriz: cow!.brinco,
             tipo_protocolo: 'monta_natural' as const,
             data_principal: formData.data_principal,
-            dados_protocolo: {
-              touro: formData.nome_touro_monta,
-              ...(formData.touro_monta_id ? { touro_id: formData.touro_monta_id } : {}),
-              observacoes: formData.observacoes,
-            },
+            dados_protocolo: dadosProtocolo,
             resultado_dg: 'pendente' as const,
           })));
           showToast(`${selectedCowIds.length} registro(s) de Monta Natural lançado(s) com sucesso!`);
@@ -448,6 +495,8 @@ export const useReproducaoForm = ({
     selectedLoteId,
     setSelectedLoteId,
     tourosList,
+    adicionarTouroMonta,
+    removerTouroMonta,
     handleOpenCreate,
     handleOpenEdit,
     handleOpenView,

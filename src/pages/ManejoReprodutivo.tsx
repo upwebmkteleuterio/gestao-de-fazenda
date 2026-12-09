@@ -94,6 +94,8 @@ export const ManejoReprodutivoPage: React.FC = () => {
     selectedLoteId,
     setSelectedLoteId,
     tourosList,
+    adicionarTouroMonta,
+    removerTouroMonta,
     handleOpenCreate,
     handleOpenEdit,
     handleOpenView,
@@ -234,6 +236,8 @@ export const ManejoReprodutivoPage: React.FC = () => {
         selectedLoteId={selectedLoteId}
         setSelectedLoteId={setSelectedLoteId}
         touros={tourosList}
+        adicionarTouroMonta={adicionarTouroMonta}
+        removerTouroMonta={removerTouroMonta}
         calcularPrevisaoParto={calcularPrevisaoParto}
         setModalOpen={setModalOpen}
         setEventoToDelete={setEventoToDelete}

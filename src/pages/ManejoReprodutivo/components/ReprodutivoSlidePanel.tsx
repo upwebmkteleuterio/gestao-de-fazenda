@@ -19,7 +19,7 @@ export const ReprodutivoSlidePanel = ({
   formData, setFormData, isSaving, handleSave, activeTab, setActiveTab,
   selectedCowIds, setSelectedCowIds, toggleCowSelection, toggleAllCows, clearCowSelection, animais, matrizes, matrizesDisponiveis, touros,
   lotes, selectedLoteId, setSelectedLoteId,
-  isFormValid, calcularPrevisaoParto, setModalOpen, setEventoToDelete, mutationsDisabled = false
+  isFormValid, calcularPrevisaoParto, adicionarTouroMonta, removerTouroMonta, setModalOpen, setEventoToDelete, mutationsDisabled = false
 }: any) => {
   const [modoManualIatf, setModoManualIatf] = React.useState(false);
   const [modoManualDg, setModoManualDg] = React.useState(false);
@@ -951,27 +951,54 @@ export const ReprodutivoSlidePanel = ({
                 )}
                 <div className="space-y-1.5">
                   <label htmlFor="monta_touro" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Touro pelo brinco *
+                    Touro(s) pelo brinco ({formData.touros_monta.length} informado(s)) *
                   </label>
-                  <MatrizSearchInput
-                    id="monta_touro"
-                    value={formData.nome_touro_monta || ''}
-                    onChange={(value) => {
-                      const touro = tourosMonta.find((animal) => isSameSearchText(animal.brinco, value));
-                      setFormData({
-                        ...formData,
-                        nome_touro_monta: value,
-                        touro_monta_id: touro?.id,
-                      });
+                  <div
+                    className="flex items-end gap-2"
+                    onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
+                      if (event.key === 'Enter' && !event.defaultPrevented && formData.nome_touro_monta.trim()) {
+                        event.preventDefault();
+                        adicionarTouroMonta(formData.nome_touro_monta, formData.touro_monta_id);
+                        setFormData((current: typeof formData) => ({ ...current, nome_touro_monta: '', touro_monta_id: '' }));
+                      }
                     }}
-                    matrizes={tourosMonta}
-                    placeholder="Digite o número do brinco do touro"
-                    optionSuffix={(touro) => `- ${touro.raca || 'Sem raça'}`}
-                    required
-                    testId="monta-touro-sugestoes"
-                    panelOpen={slideOpen}
-                    emptyMessage="Nenhum touro encontrado. Você pode informar o brinco manualmente."
-                  />
+                  >
+                    <div className="min-w-0 flex-1">
+                      <MatrizSearchInput
+                        id="monta_touro"
+                        value={formData.nome_touro_monta || ''}
+                        onChange={(value) => {
+                          const touro = tourosMonta.find((animal) => isSameSearchText(animal.brinco, value));
+                          setFormData({
+                            ...formData,
+                            nome_touro_monta: value,
+                            touro_monta_id: touro?.id || '',
+                          });
+                        }}
+                        onSelectMatriz={(touro) => {
+                          adicionarTouroMonta(touro.brinco, touro.id);
+                          setFormData((current: typeof formData) => ({ ...current, nome_touro_monta: '', touro_monta_id: '' }));
+                        }}
+                        matrizes={tourosMonta}
+                        placeholder="Digite o número do brinco do touro"
+                        optionSuffix={(touro) => `- ${touro.raca || 'Sem raça'}`}
+                        testId="monta-touro-sugestoes"
+                        panelOpen={slideOpen}
+                        emptyMessage="Nenhum touro encontrado. Você pode informar o brinco manualmente."
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      data-testid="monta-touro-adicionar"
+                      variant="secondary"
+                      onClick={() => {
+                        adicionarTouroMonta(formData.nome_touro_monta, formData.touro_monta_id);
+                        setFormData((current: typeof formData) => ({ ...current, nome_touro_monta: '', touro_monta_id: '' }));
+                      }}
+                    >
+                      + Adicionar
+                    </Button>
+                  </div>
                   <p className="text-[11px] px-1 pt-0.5">
                     {formData.touro_monta_id ? (
                       <span className="font-semibold text-emerald-600 dark:text-emerald-400">✓ Touro identificado no rebanho</span>
@@ -980,7 +1007,25 @@ export const ReprodutivoSlidePanel = ({
                     ) : (
                       <span className="text-gray-500 dark:text-gray-400">Digite o brinco do touro cadastrado ou informe um touro manualmente.</span>
                     )}
+                    {formData.touros_monta.length > 0 && (
+                      <span className="ml-1 text-gray-500 dark:text-gray-400">Os touros informados serão salvos juntos.</span>
+                    )}
                   </p>
+                  <div data-testid="monta-touros-selecionados" className="flex flex-wrap gap-2">
+                    {formData.touros_monta.map(({ brinco }: { brinco: string }) => (
+                      <span key={brinco} className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                        Brinco #{brinco}
+                        <button
+                          type="button"
+                          aria-label={`Remover touro ${brinco}`}
+                          onClick={() => removerTouroMonta(brinco)}
+                          className="rounded-full p-0.5 hover:bg-amber-100 dark:hover:bg-amber-900"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
 
